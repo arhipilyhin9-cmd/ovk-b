@@ -291,6 +291,23 @@ html.menu-open { overflow: hidden; }
 .tier-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 8px; background: var(--night-2); font-size: 12.5px; color: var(--on-night-2); min-width: 0; white-space: nowrap; }
 .tier-r { font: 600 17px/1.1 var(--display); color: var(--acc); letter-spacing: .02em; }
 .tier-note { font-size: 13px; color: var(--on-night-2); }
+/* v3.3: 3D-фасады рядом с заголовочной частью расчёта. На телефоне (до 768 px) не показываются и не грузятся (lazy + display: none):
+   там важнее сразу дойти до шагов расчёта. Текст стоит в своей колонке на чистом фоне, картинка его не перекрывает. */
+.calc-fig { display: none; margin: 0; }
+.calc-fig img { width: 100%; height: auto; }
+/* без JS работает копия из <noscript>, ожидающая подгрузки картинка не показывается */
+html:not(.js) .calc-fig img[data-srcset] { display: none; }
+.calc-fig img[data-srcset] { visibility: hidden; } /* до подстановки адреса браузер показал бы alt текстом */
+.calc-fig figcaption, .contacts-fig figcaption { margin-top: 6px; font-size: 12.5px; letter-spacing: .02em; color: var(--on-night-2); }
+@media (min-width: 768px) {
+  /* строки 1fr сверху и снизу: если картинка выше текста, текст стоит по центру её высоты, а не расползается по строкам */
+  .calc-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 40%); grid-template-rows: 1fr auto auto auto 1fr; column-gap: 28px; align-items: start; }
+  .calc-intro h2 { grid-row: 2; }
+  .calc-intro > p { grid-row: 3; }
+  .calc-intro .tiers { grid-row: 4; }
+  .calc-intro > :not(.calc-fig) { grid-column: 1; }
+  .calc-fig { display: block; grid-column: 2; grid-row: 1 / -1; align-self: center; }
+}
 
 /* Мобильный порядок: шаги → (сообщение на шаге 4) → панель */
 .calc-app { display: contents; }
@@ -430,10 +447,13 @@ html.menu-open { overflow: hidden; }
 @media (min-width: 1024px) {
   .calc { padding: clamp(56px, 5vw, 96px) 0; }
   .calc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 30%); grid-template-areas: "intro intro" "app prev"; column-gap: clamp(32px, 3.5vw, 72px); row-gap: 36px; align-items: start; }
-  .calc-intro { grid-area: intro; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 48px; align-items: end; }
+  /* v3.3: заголовок, текст и три категории - левая колонка (по ширине колонки шагов), фасады - справа, над колонкой сообщения.
+     Нижний край картинки на линии нижнего края блока категорий: композиция закрыта, под ней нет пустоты. */
+  .calc-intro { grid-area: intro; grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 520px); column-gap: clamp(32px, 3.5vw, 72px); row-gap: 0; align-items: start; }
   .calc-intro h2 { font-size: clamp(32px, 2.6vw, 48px); }
-  .calc-intro > p { grid-column: 1; font-size: 18px; }
-  .tiers { grid-column: 2; grid-row: 1 / span 2; margin: 0; grid-template-columns: 88px auto; padding: 18px 22px; }
+  .calc-intro > p { font-size: 18px; }
+  .tiers { justify-self: start; margin-top: 28px; grid-template-columns: 88px auto; padding: 18px 22px; }
+  .calc-fig { margin: -8px 0; }
   .tier-plan .draw { width: 88px; height: 66px; }
   .tier-list li { min-width: 96px; font-size: 14px; padding: 8px 12px; }
   .calc-app { grid-area: app; display: flex; flex-direction: column; gap: 22px; }
@@ -511,26 +531,37 @@ html.menu-open { overflow: hidden; }
 .orgs { padding-top: 8px; padding-bottom: 48px; }
 .orgs-head h2 { font-size: 26px; }
 .orgs-head p { margin-top: 10px; color: var(--ink-2); max-width: 40em; }
-.org-list { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
-.org { display: grid; gap: 6px; padding: 16px 0; border-bottom: 1px solid var(--line); }
-.org h3 { font-size: 19px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.org-place { font: 400 14px/1.3 var(--text); color: var(--ink-2); letter-spacing: 0; }
-.org-cap { color: var(--ink-2); }
-.org-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 15px; }
-.org-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; font-weight: 500; text-decoration-color: var(--acc); text-decoration-thickness: 2px; text-underline-offset: .28em; }
-.org-links .ico { width: 14px; height: 14px; }
-.org-photos { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
-.org-photos .ph-btn { flex: none; width: 140px; height: 105px; border-radius: 8px; overflow: hidden; }
-.org-photos img { width: 100%; height: 100%; object-fit: cover; }
-@media (min-width: 720px) { .org-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } }
+/* v3.3: карточки с фото вместо ссылок на посты. Телефон: первая карточка во всю ширину, остальные в две колонки.
+   От 640 px - три колонки, первая на две. От 1024 px - четыре колонки, первая 2×2: восемь остальных ровно заполняют сетку.
+   Фото обрезаются по клетке (4:3), высоты карточек в ряду равны, подписи под фото на одной линии. */
+.org-list { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 10px; }
+.org { display: flex; flex-direction: column; min-width: 0; }
+.org-lead { grid-column: 1 / -1; }
+.org h3 { order: 2; margin-top: 8px; font-size: 16px; line-height: 1.2; letter-spacing: -0.01em; }
+.org-place { display: block; margin-top: 2px; font: 400 13px/1.3 var(--text); color: var(--ink-2); letter-spacing: 0; }
+.org-ph { position: relative; height: auto; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px; background: var(--paper-2); }
+/* фото не влияет на высоту карточки: клетку задаёт aspect-ratio (у крупной карточки - две строки сетки) */
+.org-ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .35s var(--ease); }
+.org-n { position: absolute; right: 8px; bottom: 8px; padding: 4px 9px; border-radius: 999px; background: rgba(29, 27, 25, .78); color: var(--on-night); font: 600 12.5px/1.2 var(--text); font-variant-numeric: tabular-nums; }
+html:not(.js) .org-n { display: none; }
+.org-lead h3 { font-size: 20px; }
+.org-lead .org-ph { aspect-ratio: 4 / 3; }
+@media (hover: hover) { .org-ph:hover img { transform: scale(1.03); } }
+@media (min-width: 640px) {
+  .org-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 16px; }
+  .org-lead { grid-column: span 2; grid-row: span 2; }
+  .org-lead .org-ph { flex: 1; aspect-ratio: auto; min-height: 0; }
+  .org h3 { font-size: 17px; }
+}
 @media (min-width: 1024px) {
   .orgs { padding-bottom: clamp(64px, 6vw, 112px); }
   .orgs-head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(32px, 4vw, 88px); align-items: end; padding-top: 40px; border-top: 1px solid var(--line); }
   .orgs-head h2 { font-size: clamp(28px, 2.2vw, 40px); }
   .orgs-head p { margin: 0; font-size: 18px; }
-  .org-list { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(28px, 3vw, 56px); margin-top: 32px; }
-  .org { padding: 22px 0; }
-  .org h3 { font-size: clamp(20px, 1.4vw, 24px); }
+  .org-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px clamp(16px, 1.4vw, 24px); margin-top: 32px; }
+  .org h3 { margin-top: 10px; font-size: clamp(17px, 1.2vw, 21px); }
+  .org-lead h3 { font-size: clamp(20px, 1.5vw, 26px); }
+  .org-n { right: 10px; bottom: 10px; font-size: 13px; }
 }
 
 /* ===== Как работаем ===== */
@@ -544,9 +575,6 @@ html.menu-open { overflow: hidden; }
 .pn { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 35px; height: 35px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 600 15px/1 var(--display); }
 .process-list h3 { font-size: 19px; padding-top: 6px; }
 .process-list p { margin-top: 6px; color: var(--ink-2); }
-.process-list blockquote { margin: 12px 0 0; padding: 12px 14px; background: var(--paper); border-radius: 10px; }
-.process-list blockquote p { margin: 0; color: var(--ink); font-size: 15px; }
-.process-list blockquote footer { margin-top: 4px; font-size: 13px; color: var(--ink-2); }
 .process-list p strong { color: var(--ink); font-weight: 600; }
 /* Рассрочка: два способа раздельно */
 .pay { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--rule); scroll-margin-top: 12px; }
@@ -587,22 +615,25 @@ html.menu-open { overflow: hidden; }
 .about-facts div { display: grid; gap: 2px; }
 .about-facts dt { font-size: 14px; color: var(--ink-2); }
 .about-facts dd { margin: 0; font-weight: 500; }
-.about-quotes { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 16px; }
-.about-quotes blockquote { margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
-.about-quotes p { font: 500 18px/1.4 var(--display); letter-spacing: -0.01em; }
-.about-quotes footer { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
 .about-photo { margin: 0; }
 .about-photo .ph-btn { border-radius: 14px; overflow: hidden; aspect-ratio: 3 / 4; }
 .about-photo img { width: 100%; height: 100%; object-fit: cover; }
 .about-photo figcaption { margin-top: 8px; font-size: 14px; color: var(--ink-2); }
 @media (min-width: 1024px) {
   /* текст и фото выровнены по верху: на 1920 над заголовком больше нет пустого поля */
+  /* v3.3: цитаты отсюда ушли в отзывы (там они полностью). Чтобы под текстом не осталось пустого поля высотой в фото:
+     факты - строками справочника (подпись слева, значение справа), фото квадратное, колонки выровнены по центру */
   .about { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(32px, 4vw, 88px); align-items: start; padding-top: clamp(64px, 6vw, 120px); padding-bottom: clamp(64px, 6vw, 120px); }
   .about h2 { font-size: clamp(32px, 2.6vw, 48px); }
   .about-lead { font-size: clamp(19px, 1.45vw, 24px); max-width: 32em; }
-  .about-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
-  .about-quotes { grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 40px; }
-  .about-photo .ph-btn { aspect-ratio: 4 / 5; max-height: min(78vh, 720px); }
+  .about-facts { gap: 0; margin-top: 36px; max-width: 46em; border-top: 1px solid var(--line); }
+  .about-facts div { grid-template-columns: minmax(150px, 30%) minmax(0, 1fr); gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .about-facts dt { font-size: 15px; padding-top: 2px; }
+  .about-facts dd { font-size: 18px; }
+  /* фото по высоте текстовой колонки: заголовок сверху вровень с фото и без пустого поля под текстом (цитаты из блока убраны в v3.3) */
+  .about-photo { align-self: stretch; display: flex; flex-direction: column; }
+  .about-photo .ph-btn { position: relative; flex: 1 1 auto; aspect-ratio: auto; min-height: 420px; }
+  .about-photo .ph-btn img { position: absolute; inset: 0; }
 }
 
 /* ===== Отзывы ===== */
@@ -622,6 +653,15 @@ html.menu-open { overflow: hidden; }
 .rv footer strong { color: var(--ink); font-size: 15px; }
 .rv-order { flex-basis: 100%; }
 .link-arrow { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--acc); text-decoration-thickness: 2px; text-underline-offset: .3em; }
+.rv:focus { outline: none; }
+.rv:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px; }
+/* v3.3: на телефоне (одна колонка) сначала два полных отзыва, остальные по кнопке. Правило работает с класса js,
+   который ставится в head до отрисовки: отзывы не мелькают и ничего не сдвигается. Без JavaScript видны все. */
+.rv-more { display: none; }
+@media (max-width: 719px) {
+  .js .review-cols:not(.is-open) > .rv:nth-child(n+3) { display: none; }
+  .js .rv-more:not([hidden]) { display: flex; width: 100%; margin: -4px 0 12px; }
+}
 @media (min-width: 720px) { .review-cols { columns: 2; } }
 @media (min-width: 1024px) {
   .reviews { padding: clamp(64px, 6vw, 112px) 0; }
@@ -650,9 +690,17 @@ a.ch:hover .ch-v { text-decoration: underline; text-decoration-color: var(--acc)
 .ch-addr .ch-v { white-space: normal; font-size: 18px; }
 .ch-status { font-size: 15px; line-height: 1.45; }
 .ch-status:not(:empty) { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--status-bg); border: 1px solid var(--status-edge); }
+/* v3.3: тёмная квартира - завершение страницы. Телефон: после каналов связи, по центру, ниже всех действий.
+   ПК: в свободной левой колонке под заголовком и кнопкой. Края картинки растворяются в фоне секции маской, без подложек под текстом. */
+.contacts-fig { margin: 28px auto -12px; max-width: 520px; }
+.contacts-fig img { width: 100%; height: auto; -webkit-mask-image: radial-gradient(ellipse 72% 70% at 50% 46%, #000 58%, transparent 100%); mask-image: radial-gradient(ellipse 72% 70% at 50% 46%, #000 58%, transparent 100%); }
+.contacts-fig figcaption { text-align: center; }
 @media (min-width: 1024px) {
   .contacts { padding: clamp(64px, 6vw, 112px) 0; }
-  .contacts-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(32px, 4vw, 88px); align-items: center; }
+  .contacts-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: clamp(32px, 4vw, 88px); align-items: center; }
+  .contacts-ch { grid-column: 2; grid-row: 1 / span 2; }
+  .contacts-fig { grid-column: 1; grid-row: 2; align-self: end; width: 100%; max-width: 620px; margin: 8px 0 calc(-1 * clamp(40px, 4vw, 80px)); }
+  .contacts-fig figcaption { text-align: left; }
   .contacts h2 { font-size: clamp(32px, 2.8vw, 52px); }
   .contacts-grid > div > p { font-size: 18px; }
   .contacts .btn-main { width: auto; }
@@ -666,7 +714,7 @@ a.ch:hover .ch-v { text-decoration: underline; text-decoration-color: var(--acc)
 }
 
 /* ===== Подвал ===== */
-.site-foot { padding-top: 24px; padding-bottom: 96px; font-size: 14px; color: var(--ink-2); display: grid; gap: 10px; }
+.site-foot { padding-top: 24px; padding-bottom: calc(28px + env(safe-area-inset-bottom)); font-size: 14px; color: var(--ink-2); display: grid; gap: 10px; }
 .foot-main { display: grid; gap: 4px; }
 .site-foot strong { color: var(--ink); }
 .foot-links a { display: inline-flex; align-items: center; min-height: 32px; }
@@ -684,14 +732,9 @@ a.ch:hover .ch-v { text-decoration: underline; text-decoration-color: var(--acc)
 .status-panel ul { margin: 8px 0 0; padding-left: 1.2em; }
 .status-panel p { margin-top: 12px; }
 
-/* ===== Нижняя кнопка на телефоне ===== */
-.dock { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 20; display: flex; align-items: center; justify-content: center; min-height: 54px; border-radius: 14px; background: var(--acc); color: var(--ink); font-weight: 600; text-decoration: none; box-shadow: 0 10px 30px -10px rgba(29, 27, 25, .55); transform: translateY(160%); transition: transform .45s var(--ease); }
-.dock.on { transform: none; }
-@media (min-width: 1024px) { .dock { display: none; } }
-@media (prefers-reduced-motion: reduce) { .dock { transition: none; } }
-
 /* ===== Просмотр фото ===== */
-.lightbox { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--scrim); color: var(--on-night); --focus: var(--acc); }
+/* v3.3: по краям окна, а не 100vw: на Windows с классической полосой прокрутки 100vw шире видимой области на 15-17 px, кнопка закрытия уходила под полосу */
+.lightbox { inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--scrim); color: var(--on-night); --focus: var(--acc); }
 .lightbox::backdrop { background: var(--scrim); }
 .lb-inner { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 56px 12px 72px; }
 #lb-img { max-width: 100%; max-height: calc(100dvh - 140px); width: auto; height: auto; object-fit: contain; border-radius: 6px; }

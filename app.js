@@ -1,4 +1,4 @@
-/* OVK Group 48 - разметка содержательных блоков (v3.2).
+/* OVK Group 48 - разметка содержательных блоков (v3.2, v3.3).
    Один и тот же код работает в двух местах:
    - при сборке (tools/build.js, Node): из config.js и значений по умолчанию таблицы получается статичный HTML -
      работы, отзывы, этапы, организации, рассрочка, контакты, подвал. Он читается без JavaScript;
@@ -138,19 +138,25 @@
       return '<article class="work" id="work-' + w.no + '" aria-labelledby="wt-' + w.no + '" data-h="' + hash(h) + '">' + h + "</article>";
     }
     var FIRST = 5;
+    var RV_FIRST = 2;
 
+    /* v3.3: организации - карточка с одним основным фото и названием (в HTML, читается без JavaScript).
+       Остальные фото заказчика есть только в данных: просмотр подгружает их по одному, когда человек листает.
+       Первая карточка - крупная (на ПК 2×2 клетки сетки, на телефоне во всю ширину). alt - что видно на фото. */
     function orgsHtml() {
       var list = C.commercial && C.commercial.clients || [];
-      return list.map(function (o, k) {
-        var links = o.posts.map(function (id, i) {
-          return '<a href="' + C.contacts.vk.post + id + '" target="_blank" rel="noopener" aria-label="' + esc(o.name) + ": пост " + (i + 1) + ' во ВКонтакте">' + (o.posts.length > 1 ? "Пост " + (i + 1) : "Пост во ВКонтакте") + " " + OUT + "</a>";
-        }).join("");
-        var ph = (o.photos || []).length ? '<div class="org-photos">' + o.photos.map(function (p, i) {
-          return '<button type="button" class="ph-btn" data-open="org' + k + ":" + i + '" aria-label="Открыть фото ' + (i + 1) + '">' + img(p, "(min-width: 1024px) 14vw, 40vw", i === 0 && o.caption ? o.caption : "") + "</button>";
-        }).join("") + "</div>" : "";
-        return '<li class="org">' + ph + "<h3>" + esc(o.name) + (o.place ? '<span class="org-place">' + esc(o.place) + "</span>" : "") + "</h3>" +
-          (o.caption ? '<p class="org-cap">' + esc(o.caption) + "</p>" : "") + '<p class="org-links">' + links + "</p></li>";
+      return list.filter(function (o) { return o.photos && o.photos.length; }).map(function (o, k) {
+        var n = o.photos.length, p = o.photos[0];
+        var sizes = k === 0 ? "(min-width: 1024px) 46vw, calc(100vw - 32px)" : "(min-width: 1024px) 22vw, (min-width: 640px) 30vw, 46vw";
+        var label = n > 1 ? "Открыть фото: " + o.name + ", " + n + " фото" : "Открыть фото: " + o.name;
+        return '<li class="org' + (k === 0 ? " org-lead" : "") + '"><h3>' + esc(o.name) + (o.place ? '<span class="org-place">' + esc(o.place) + "</span>" : "") + "</h3>" +
+          '<button type="button" class="ph-btn org-ph" data-open="org' + k + ':0" aria-label="' + esc(label) + '" style="--ar:' + p[1] + "/" + p[2] + '">' + img(p, sizes, p[3] || o.name) +
+          (n > 1 ? '<span class="org-n" aria-hidden="true">' + n + " фото</span>" : "") + "</button></li>";
       }).join("");
+    }
+    function orgItem(k) {
+      var o = (C.commercial && C.commercial.clients || []).filter(function (x) { return x.photos && x.photos.length; })[k];
+      return o ? { no: null, title: o.name, alt: o.photos[0][3] || o.name, photos: o.photos } : null;
     }
 
     /* Отзывы: абзацы и главное жирным, текст не меняется */
@@ -183,8 +189,7 @@
       out["tier-plan"] = ICON.corner;
 
       out["process-list"] = C.process.map(function (s, i) {
-        return '<li><span class="pn" aria-hidden="true">' + (i + 1) + "</span><h3>" + esc(s.title) + "</h3><p>" + esc(s.text) + (s.warranty && w ? " <strong>Гарантия " + esc(w) + ".</strong>" : "") + "</p>" +
-          (s.quote ? '<blockquote><p>"' + esc(s.quote.text) + '"</p><footer>' + esc(s.quote.by) + ", отзыв во ВКонтакте</footer></blockquote>" : "") + "</li>";
+        return '<li><span class="pn" aria-hidden="true">' + (i + 1) + "</span><h3>" + esc(s.title) + "</h3><p>" + esc(s.text) + (s.warranty && w ? " <strong>Гарантия " + esc(w) + ".</strong>" : "") + "</p></li>";
       }).join("");
 
       // рассрочка: своя и через банки - раздельно. Своя - без процентов (ответ владельцев 07.12.2026), срок - только из таблицы.
@@ -206,12 +211,14 @@
         "<div><dt>Цех и встречи</dt><dd>" + esc(C.contacts.address) + ". " + esc(C.contacts.meet) + ".</dd></div>" +
         (w ? "<div><dt>Гарантия</dt><dd>" + esc(w) + "</dd></div>" : "") +
         "<div><dt>Где работаем</dt><dd>" + esc(C.geography.main) + ", а также " + C.geography.also.slice(0, -1).map(esc).join(", ") + " и " + esc(C.geography.also.slice(-1)[0]) + ".</dd></div>";
-      out["about-quotes"] = C.aboutQuotes.map(function (q) { return '<li><blockquote><p>"' + esc(q.text) + '"</p><footer>' + esc(q.by) + "</footer></blockquote></li>"; }).join("");
       var w6 = work("06");
       out["about-photo"] = '<button type="button" class="ph-btn" data-open="06:0" aria-label="Открыть фото: ' + esc(w6.title) + '">' + img(w6.photos[0], "(min-width: 1024px) 40vw, calc(100vw - 32px)", w6.alt) + '</button><figcaption><span class="no">№06</span> ' + esc(w6.title) + "</figcaption>";
 
       out["reviews-score"] = STAR + STAR + STAR + STAR + STAR + "<strong>" + C.rating.value + "</strong> на основе " + C.rating.count + " отзывов во ВКонтакте";
       out["review-list"] = C.reviews.map(reviewHtml).join("");
+      // v3.3: на телефоне сначала видны RV_FIRST полных отзывов, остальные - по кнопке (без JavaScript видны все, кнопки нет)
+      var rest = C.reviews.length - RV_FIRST;
+      out["reviews-more"] = rest > 0 ? "Показать ещё " + rest + " " + plural(rest, "отзыв", "отзыва", "отзывов") : "";
       out["org-list"] = orgsHtml();
 
       // контакты: один номер и два действия, почта, адрес
@@ -243,7 +250,7 @@
     return {
       esc: esc, plural: plural, ruDate: ruDate, typo: typo, hash: hash, cv: cv, yes: yes, int: int, price: price,
       warranty: warranty, payOwn: payOwn, payBank: payBank, payShort: payShort, P: P, img: img,
-      VK: VK, WORKS: WORKS, work: work, type: type, photoById: photoById, workHtml: workHtml, worksHtml: worksHtml, FIRST: FIRST,
+      VK: VK, WORKS: WORKS, work: work, type: type, photoById: photoById, workHtml: workHtml, worksHtml: worksHtml, FIRST: FIRST, RV_FIRST: RV_FIRST, orgItem: orgItem,
       sections: sections, ICON: ICON, ARROW: ARROW, OUT: OUT, CHECK: CHECK, STAR: STAR
     };
   }
@@ -640,14 +647,26 @@
 
   /* ---------- Мебель для организаций ---------- */
   function renderOrgs() {
-    var list = C.commercial && C.commercial.clients || [];
-    if (!list.length) $("#organizacii").hidden = true;
+    if (!R.orgItem(0)) $("#organizacii").hidden = true;
+  }
+
+  /* ---------- Отзывы на телефоне (v3.3): два полных отзыва, остальные по кнопке ----------
+     Скрытие - CSS (.js и ширина до 720 px), поэтому до запуска скрипта ничего не прыгает. Кнопка раскрывает все отзывы,
+     фокус переходит на первый открывшийся отзыв. Без JavaScript кнопки нет, видны все отзывы. */
+  function reviewsMore() {
+    var b = $("#reviews-more"), list = $("#review-list");
+    if (!b.textContent) { b.hidden = true; return; }
+    b.onclick = function () {
+      list.classList.add("is-open"); b.setAttribute("aria-expanded", "true"); b.hidden = true;
+      var first = list.children[R.RV_FIRST];
+      if (first) { first.setAttribute("tabindex", "-1"); first.focus({ preventScroll: true }); }
+    };
   }
 
   /* ---------- Просмотр фото ---------- */
-  var lb = $("#lightbox"), lbWork = null, lbIdx = 0;
+  var lb = $("#lightbox"), lbWork = null, lbIdx = 0, lbFrom = null;
   function lbItem(key) {
-    if (key.indexOf("org") === 0) { var o = C.commercial.clients[+key.slice(3)]; return { no: null, title: o.name, alt: o.caption || o.name, photos: o.photos }; }
+    if (key.indexOf("org") === 0) return R.orgItem(+key.slice(3));
     return work(key);
   }
   function lbShow() {
@@ -655,7 +674,8 @@
     var im = $("#lb-img");
     im.removeAttribute("srcset");
     im.src = q.url(big); im.width = q.w; im.height = q.h;
-    im.alt = (lbIdx === 0 ? lbWork.alt : lbWork.title + ", фото " + (lbIdx + 1));
+    var own = lbWork.photos[lbIdx][3]; // у фото организаций свой alt (что видно на фото)
+    im.alt = own || (lbIdx === 0 ? lbWork.alt : lbWork.title + ", фото " + (lbIdx + 1));
     $("#lb-cap").innerHTML = (lbWork.no && !lbWork.vk ? "<span>№" + lbWork.no + "</span> " : "") + esc(lbWork.title) + " · " + (lbIdx + 1) + " / " + lbWork.photos.length;
     $("#lb-prev").hidden = $("#lb-next").hidden = lbWork.photos.length < 2;
   }
@@ -663,11 +683,14 @@
     $$("[data-open]").forEach(function (b) {
       b.onclick = function () {
         var a = b.dataset.open.split(":"); lbWork = lbItem(a[0]); if (!lbWork) return; lbIdx = +a[1]; lbShow();
+        lbFrom = b;
         if (lb.showModal) lb.showModal(); else lb.setAttribute("open", "");
       };
     });
   }
   $("#lb-close").onclick = function () { lb.close(); };
+  // после закрытия просмотра фокус возвращается на фото, с которого его открыли (v3.3: явно, не полагаясь на браузер)
+  lb.addEventListener("close", function () { if (lbFrom && document.contains(lbFrom)) lbFrom.focus({ preventScroll: true }); lbFrom = null; });
   $("#lb-prev").onclick = function () { lbIdx = (lbIdx - 1 + lbWork.photos.length) % lbWork.photos.length; lbShow(); };
   $("#lb-next").onclick = function () { lbIdx = (lbIdx + 1) % lbWork.photos.length; lbShow(); };
   lb.addEventListener("click", function (e) { if (e.target === lb) lb.close(); });
@@ -692,19 +715,8 @@
     bindOpen(); bindLikes();
   }
 
-  /* ---------- Нижняя кнопка на телефоне ---------- */
-  function dock() {
-    var d = $("#dock"); if (!("IntersectionObserver" in window)) return;
-    var seen = { hero: true, calc: false, contacts: false };
-    var io = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { seen[e.target.dataset.dock] = e.isIntersecting; });
-      var on = !seen.hero && !seen.calc && !seen.contacts;
-      d.classList.toggle("on", on); d.setAttribute("aria-hidden", on ? "false" : "true"); d.tabIndex = on ? 0 : -1;
-    }, { threshold: 0 });
-    var hb = $(".hero"); hb.dataset.dock = "hero"; io.observe(hb);
-    var c = $("#raschet"); c.dataset.dock = "calc"; io.observe(c);
-    var k = $("#kontakty"); k.dataset.dock = "contacts"; io.observe(k);
-  }
+  /* v3.3: плавающей кнопки расчёта на телефоне больше нет (перекрывала кнопки первого экрана, мастер-промт запрещает липкую "Заказать").
+     К расчёту ведут шапка, меню, кнопка первого экрана, "Хочу похожую" и контакты. */
 
   /* ---------- Проверка для владельца: ?status — когда обновлялись таблица и ВК, какие ячейки не приняты ---------- */
   function statusPanel() {
@@ -722,6 +734,17 @@
   }
 
   /* ---------- Режим владельца (только демо) ---------- */
+  /* 3D-фасады в расчёте стоят на 600-800 px ниже первого экрана, а запас ленивой загрузки браузера 1250-2500 px:
+     с loading="lazy" они попадали в стартовую загрузку. Подставляем адрес, когда до картинки остаётся 300 px.
+     На телефоне фигура скрыта (display: none), наблюдатель не срабатывает и картинка не грузится. */
+  function lazyFig() {
+    const imgs = document.querySelectorAll("img[data-srcset]");
+    const set = (im) => { im.srcset = im.dataset.srcset; im.src = im.dataset.src; im.removeAttribute("data-srcset"); im.removeAttribute("data-src"); };
+    if (!("IntersectionObserver" in window)) { imgs.forEach(set); return; }
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); set(e.target); } }), { rootMargin: "300px 0px" });
+    imgs.forEach((im) => io.observe(im));
+  }
+
   function owner() {
     if (B.flavor === "prod" || !D) return;
     var q = new URLSearchParams(location.search);
@@ -925,7 +948,7 @@
 
   if (st.step > 1 && !st.type) st.step = 1;
   // если скрипт упал на старте, снимаем класс js: тогда видно всё статичное содержимое, включая работы после пятой
-  try { renderBlocks(); applyContent(); renderHero(); renderOrgs(); renderFilters(); renderWorks(); renderPanel(); dock(); header(); flat(); statusPanel(); owner(); }
+  try { lazyFig(); renderBlocks(); applyContent(); renderHero(); renderOrgs(); reviewsMore(); renderFilters(); renderWorks(); renderPanel(); header(); flat(); statusPanel(); owner(); }
   catch (e) { document.documentElement.classList.remove("js"); throw e; }
   document.documentElement.classList.add("js-ready");
 })();
