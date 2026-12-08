@@ -13,8 +13,8 @@
 <script>document.documentElement.classList.add("js")</script>
 <link rel="preload" href="geologica-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="golos-text-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=7db44ef4">
-<script>window.OVK_BUILD = {"flavor":"github","paths":{"img":"","vk":""},"defaults":{"главная.заголовок":"Мебель под ключ от производителя в Липецке","главная.подзаголовок":"Свой цех с 2020 года. Кухни, шкафы и мебель для всей квартиры или дома.","расчёт.текст":"Расскажите, что нужно, и мы посчитаем три варианта одного проекта под разный бюджет. Вы сравните цены рядом и выберете.","цена_от.кухня":"","цена_от.шкаф":"","цена_от.прихожая":"","цена_от.спальня":"","цена_от.детская":"","цена_от.гостиная":"","цена_от.пояснение":"Цена \"от\" - ориентир. Точную стоимость посчитаем в трёх ценовых категориях по вашим размерам.","гарантия.месяцев":"18","рассрочка.своя.показывать":"да","рассрочка.своя.срок_до_месяцев":"","рассрочка.своя.без_переплаты":"да","рассрочка.своя.условия":"Платите частями напрямую нам, без банка. Условия обсудим при расчёте.","рассрочка.банки.показывать":"да","рассрочка.банки.список":"АО \"ТБанк\", АО \"ОТП Банк\", ПАО \"Совкомбанк\"","рассрочка.банки.условия":"Рассрочку или кредит оформляет банк. Срок, условия и полную стоимость кредита сообщит банк при оформлении.","акция1.заголовок":"","акция1.текст":"","акция1.действует_до":"","акция2.заголовок":"","акция2.текст":"","акция2.действует_до":"","о_нас.текст":"Мы семейное производство из Липецка. С 2020 года у нас свой мебельный цех: проектируем, делаем и устанавливаем мебель сами, своей командой. Делаем и один шкаф, и мебель для всей квартиры или дома. Можно прислать фото того, что нравится: сделаем по вашему примеру.","контакты.текст":"Напишите или позвоните нам. Чтобы не объяснять всё с нуля, соберите сообщение для расчёта: это минута."}};</script>
+<link rel="stylesheet" href="styles.css?v=5fc22877">
+<script>window.OVK_BUILD = {"flavor":"github","paths":{"img":"","vk":""},"defaults":{"главная.заголовок":"Мебель под ключ от производителя в Липецке","главная.подзаголовок":"Свой цех с 2020 года. Кухни, шкафы и мебель для всей квартиры или дома.","расчёт.текст":"Расскажите, что нужно, и мы посчитаем три варианта одного проекта под разный бюджет. Вы сравните цены рядом и выберете.","цена_от.кухня":"","цена_от.шкаф":"","цена_от.прихожая":"","цена_от.спальня":"","цена_от.детская":"","цена_от.гостиная":"","цена_от.пояснение":"Цена \"от\" - ориентир. Точную стоимость посчитаем в трёх ценовых категориях по вашим размерам.","гарантия.месяцев":"18","рассрочка.своя.показывать":"да","рассрочка.своя.срок_до_месяцев":"","рассрочка.своя.без_переплаты":"да","рассрочка.своя.условия":"Платите частями напрямую нам, без банка. Условия обсудим при расчёте.","рассрочка.калькулятор.показывать":"","рассрочка.калькулятор.условия_подтверждены":"","рассрочка.калькулятор.сроки_месяцев":"","рассрочка.калькулятор.первый_взнос":"","рассрочка.калькулятор.сумма_от":"","рассрочка.калькулятор.сумма_до":"","рассрочка.банки.показывать":"да","рассрочка.банки.список":"АО \"ТБанк\", АО \"ОТП Банк\", ПАО \"Совкомбанк\"","рассрочка.банки.условия":"Рассрочку или кредит оформляет банк. Срок, условия и полную стоимость кредита сообщит банк при оформлении.","акция1.заголовок":"","акция1.текст":"","акция1.действует_до":"","акция2.заголовок":"","акция2.текст":"","акция2.действует_до":"","о_нас.текст":"Мы семейное производство из Липецка. С 2020 года у нас свой мебельный цех: проектируем, делаем и устанавливаем мебель сами, своей командой. Делаем и один шкаф, и мебель для всей квартиры или дома. Можно прислать фото того, что нравится: сделаем по вашему примеру.","контакты.текст":"Напишите или позвоните нам. Чтобы не объяснять всё с нуля, соберите сообщение для расчёта: это минута."}};</script>
 </head>
 <body>
 <a class="skip" href="#raschet">К расчёту</a>
@@ -52,27 +52,41 @@
   <p class="head-status" id="head-status" role="status" aria-live="polite"></p>
 </header>
 
+<!-- v3.5: плиточное меню на телефоне. Каждая плитка - одна ссылка на существующий раздел, порядок DOM = порядок на экране.
+     Картинки без src: адрес в data-src, app.js подставляет его при первом открытии (до открытия меню они не запрашиваются).
+     Декоративные картинки с пустым alt, смысл ссылки - в её тексте. -->
 <dialog class="menu" id="head-menu" aria-label="Меню">
+  <div class="menu-in">
   <div class="menu-top">
     <span class="brand-name">OVK Group 48</span>
     <button type="button" class="menu-close" id="head-menu-close" aria-label="Закрыть меню"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
   <nav class="menu-nav" aria-label="Разделы" data-nav>
-    <a href="#kvartira">Квартира под ключ</a>
-    <a href="#raschet">Расчёт в трёх ценовых категориях</a>
-    <a href="#raboty">Работы</a>
-    <a href="#kak">Как работаем</a>
-    <a href="#rassrochka">Рассрочка</a>
-    <a href="#otzyvy">Отзывы</a>
-    <a href="#kontakty">Контакты</a>
+    <a class="mt mt-main" href="#raschet"><span class="mt-t">Получить расчёт</span><span class="mt-s">В трёх ценовых категориях</span><svg viewBox="0 0 24 24" aria-hidden="true" class="mt-arr"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <div class="mt-pair">
+      <a class="mt mt-ph" href="#raboty"><span class="mt-img"><img data-src="menu-kuhnya-560.webp" width="560" height="420" alt="" aria-hidden="true" decoding="async"></span><span class="mt-t">Наши работы</span></a>
+      <a class="mt mt-ph" href="#kvartira"><span class="mt-img mt-img-3d"><img data-src="menu-kvartira-560.webp" width="560" height="420" alt="" aria-hidden="true" decoding="async"></span><span class="mt-t">Квартира под ключ</span></a>
+    </div>
+    <div class="mt-pair">
+      <a class="mt mt-tx" href="#organizacii"><span class="mt-t">Мебель для организаций</span><svg viewBox="0 0 24 24" aria-hidden="true" class="mt-arr"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="mt mt-tx" href="#rassrochka"><span class="mt-t">Рассрочка</span><svg viewBox="0 0 24 24" aria-hidden="true" class="mt-arr"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
+    <a class="mt mt-geo" href="#kontakty"><span class="mt-pin"><img data-src="menu-pin-119.webp" width="119" height="168" alt="" aria-hidden="true" decoding="async"></span><span class="mt-geo-tx"><span class="mt-t">Контакты и маршрут</span><span class="mt-s">Липецк, ул. Юношеская, владение 43г. Встречи по записи.</span></span></a>
+    <p class="mt-links"><a href="#kak">Как работаем</a><a href="#otzyvy">Отзывы</a></p>
   </nav>
   <div class="menu-contacts">
-    <a class="btn btn-main" href="tel:+79046827554">Позвонить 8 904 682-75-54</a>
-    <button type="button" class="btn btn-ghost" data-max>Написать в MAX</button>
+    <div class="mq-row">
+      <a class="btn mq-call" href="tel:+79046827554">Позвонить <span class="mq-n">8 904 682-75-54</span></a>
+      <button type="button" class="btn btn-ghost" data-max>Написать в MAX</button>
+    </div>
     <p class="menu-status" id="menu-status" role="status" aria-live="polite"></p>
-    <p class="menu-info">Липецк, ул. Юношеская, владение 43г. Встречи по записи.<span id="menu-warranty"> Гарантия 18 месяцев.</span></p>
+  </div>
   </div>
 </dialog>
+<!-- v3.5: без JavaScript кнопка меню не работает - те же разделы обычными ссылками под шапкой (только телефон и планшет, только без JS) -->
+<nav class="nav-nojs" aria-label="Разделы сайта">
+  <a href="#raschet">Расчёт</a><a href="#raboty">Работы</a><a href="#kvartira">Квартира под ключ</a><a href="#organizacii">Для организаций</a><a href="#rassrochka">Рассрочка</a><a href="#kak">Как работаем</a><a href="#otzyvy">Отзывы</a><a href="#kontakty">Контакты</a>
+</nav>
 
 <main id="top">
   <section class="hero wrap" data-owner="hero" aria-labelledby="hero-title">
@@ -186,7 +200,7 @@
           <h3 id="pay-title">Рассрочка</h3>
           <p>Мебель можно оплатить частями. Два способа на выбор.</p>
         </div>
-        <div class="pay-cards" id="pay-cards" data-h="1c3g3ye"><div class="pay-card"><h4>Своя рассрочка</h4><p class="pay-tags"><span>без процентов</span></p><p>Платите частями напрямую нам, без банка. Условия обсудим при расчёте.</p></div><div class="pay-card"><h4>Через банк</h4><p class="pay-banks">АО &quot;ТБанк&quot;, АО &quot;ОТП Банк&quot;, ПАО &quot;Совкомбанк&quot;</p><p>Рассрочку или кредит оформляет банк. Срок, условия и полную стоимость кредита сообщит банк при оформлении.</p></div></div>
+        <div class="pay-cards" id="pay-cards" data-h="196nyom"><div class="pay-card pay-own has-calc"><div class="pay-own-text"><h4>Своя рассрочка</h4><p class="pay-tags"><span>без процентов</span></p><p>Платите частями напрямую нам, без банка. Условия обсудим при расчёте.</p><p class="inst-demo-s">Условия для примера</p><dl class="inst-dl"><div><dt>Срок</dt><dd>3, 6, 9 или 12 месяцев</dd></div><div><dt>Первый взнос</dt><dd>уточняется</dd></div><div><dt>Стоимость заказа</dt><dd>от 30 000 ₽ до 1 000 000 ₽</dd></div></dl></div><div class="inst" id="inst" role="group" aria-labelledby="inst-h" data-inst="{&quot;m&quot;:[3,6,9,12],&quot;d&quot;:{&quot;k&quot;:&quot;unknown&quot;,&quot;v&quot;:0},&quot;min&quot;:30000,&quot;max&quot;:1000000,&quot;step&quot;:5000}"><p class="inst-demo">Демо: условия для примера и ждут подтверждения владельцев. На сайте калькулятор появится, когда вы впишете и подтвердите условия в таблице.</p><p class="inst-h" id="inst-h">Примерный платёж</p><div class="inst-sum"><label for="inst-sum">Стоимость заказа</label><span class="inst-field"><input id="inst-sum" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="100 000" aria-describedby="inst-lim"><span aria-hidden="true">₽</span></span></div><input class="inst-range" id="inst-range" type="range" min="30000" max="1000000" step="5000" value="100000" style="--p:7.22%" aria-label="Стоимость заказа" aria-valuetext="100 000 ₽" aria-describedby="inst-lim"><p class="inst-lim" id="inst-lim"><span>от 30 000 ₽</span> <span>до 1 000 000 ₽</span></p><fieldset class="inst-terms"><legend>Срок рассрочки</legend><div class="inst-term-row" style="--n:4"><label class="inst-term"><input type="radio" name="inst-m" value="3"><span aria-hidden="true">3 <small>мес</small></span><span class="sr-only">3 месяца</span></label><label class="inst-term"><input type="radio" name="inst-m" value="6"><span aria-hidden="true">6 <small>мес</small></span><span class="sr-only">6 месяцев</span></label><label class="inst-term"><input type="radio" name="inst-m" value="9"><span aria-hidden="true">9 <small>мес</small></span><span class="sr-only">9 месяцев</span></label><label class="inst-term"><input type="radio" name="inst-m" value="12" checked><span aria-hidden="true">12 <small>мес</small></span><span class="sr-only">12 месяцев</span></label></div></fieldset><div class="inst-out"><p class="inst-down"><span>Первый взнос</span><strong id="inst-down">уточняется</strong></p><p class="inst-pay"><span>Примерный платёж в месяц<small>без учёта первого взноса</small></span><strong id="inst-pay">8 334 ₽</strong></p><p class="inst-last" id="inst-last">Последний платёж <strong>8 326 ₽</strong></p></div><p class="inst-note">Расчёт предварительный. Окончательный первый взнос и график платежей определяются при заключении договора.</p><p class="sr-only" id="inst-live" aria-live="polite"></p></div></div><div class="pay-card pay-bank"><h4>Через банк</h4><p class="pay-banks">АО &quot;ТБанк&quot;, АО &quot;ОТП Банк&quot;, ПАО &quot;Совкомбанк&quot;</p><p>Рассрочку или кредит оформляет банк. Срок, условия и полную стоимость кредита сообщит банк при оформлении.</p><p class="pay-sep">Это отдельная услуга банка, условия своей рассрочки к ней не относятся.</p></div></div>
       </div>
     </div>
   </section>
@@ -221,14 +235,22 @@
         <a class="btn btn-main" href="#raschet" data-start>Собрать сообщение для расчёта</a>
       </div>
       <div class="contacts-ch">
-        <ul class="channels" id="channels" data-h="dnx6zm"><li><a class="ch" href="https://vk.ru/write-144775041" target="_blank" rel="noopener" data-ch="vk"><span class="ch-k">ВКонтакте</span><span class="ch-v">Сообщения сообщества</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li class="ch ch-phone"><span class="ch-k">Телефон и MAX</span><span class="ch-v">8 904 682-75-54</span><span class="ch-acts"><a class="btn btn-main" href="tel:+79046827554" data-ch="tel">Позвонить</a><button type="button" class="btn btn-dark" data-ch="max">Написать в MAX</button></span></li><li><a class="ch" href="mailto:Snekal@yandex.ru" data-ch="mail"><span class="ch-k">Почта</span><span class="ch-v">Snekal@yandex.ru</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li class="ch ch-addr"><span class="ch-k">Адрес</span><span class="ch-v">Липецк, ул. Юношеская, владение 43г</span><span class="ch-sub">Встречи по записи: договоритесь о времени по телефону или в сообщениях.</span></li></ul>
+        <ul class="channels" id="channels" data-h="11ap6y9"><li><a class="ch" href="https://vk.ru/write-144775041" target="_blank" rel="noopener" data-ch="vk"><span class="ch-k">ВКонтакте</span><span class="ch-v">Сообщения сообщества</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li class="ch ch-phone"><span class="ch-k">Телефон и MAX</span><span class="ch-v">8 904 682-75-54</span><span class="ch-acts"><a class="btn btn-main" href="tel:+79046827554" data-ch="tel">Позвонить</a><button type="button" class="btn btn-dark" data-ch="max">Написать в MAX</button></span></li><li><a class="ch" href="mailto:Snekal@yandex.ru" data-ch="mail"><span class="ch-k">Почта</span><span class="ch-v">Snekal@yandex.ru</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></li><li class="ch ch-addr"><span class="ch-k">Адрес</span><span class="ch-v">Липецк, ул. Юношеская, владение 43г</span><span class="ch-sub">Встречи по записи: договоритесь о времени по телефону или в сообщениях.</span><span class="ch-acts"><a class="btn btn-dark btn-route" href="https://yandex.ru/maps/?rtext=~52.583772%2C39.465955&amp;rtt=auto" target="_blank" rel="noopener" data-ch="route"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>Маршрут<span class="sr-only"> в Яндекс Картах</span></a></span></li></ul>
         <p class="ch-status" id="ch-status" role="status" aria-live="polite"></p>
       </div>
-      <!-- v3.3: визуальное завершение страницы (рендер студии), в свободной части секции, переход в фон секции маской.
-           Не навигатор: без ссылок и подсветки комнат. Грузится лениво, при подходе к контактам. -->
-      <figure class="contacts-fig">
-        <img src="kvartira_dark-900.webp" srcset="kvartira_dark-600.webp 600w, kvartira_dark-900.webp 900w, kvartira_dark-1180.webp 1180w" sizes="(min-width: 1024px) clamp(380px, 36vw, 640px), min(88vw, 520px)" width="1210" height="968" alt="Квартира с мебелью в разрезе, вид сверху" loading="lazy" decoding="async">
-        <figcaption>3D-визуализация</figcaption>
+      <!-- v3.4: карта вместо 3D-квартиры v3.3 (рендер остался в assets_src/3d_v33, страница его не грузит).
+           Статическая картинка из Конструктора Яндекс Карт, без JS API. Адрес скрипт подставляет при подходе к контактам;
+           место под картинку зарезервировано. Логотип и копирайт Яндекса не обрезаются и не перекрываются: без скругления, маски и фильтров.
+           На телефоне идёт после каналов связи: адрес и "Маршрут" раньше карты. -->
+      <figure class="map-fig">
+        <a class="map-link" href="https://yandex.ru/maps/?um=constructor%3Aeee944f92b9b28528e852a1e83a8fb21a8571b40bc54e69854703797183029fd&amp;source=constructorStatic" target="_blank" rel="noopener">
+          <span class="map-box">
+            <img id="map-img" data-src="https://api-maps.yandex.ru/services/constructor/1.0/static/?um=constructor%3Aeee944f92b9b28528e852a1e83a8fb21a8571b40bc54e69854703797183029fd&amp;width=650&amp;height=450&amp;lang=ru_RU" width="650" height="450" alt="Карта: Липецк, ул. Юношеская, владение 43г" decoding="async">
+            <noscript><img src="https://api-maps.yandex.ru/services/constructor/1.0/static/?um=constructor%3Aeee944f92b9b28528e852a1e83a8fb21a8571b40bc54e69854703797183029fd&amp;width=650&amp;height=450&amp;lang=ru_RU" width="650" height="450" alt="Карта: Липецк, ул. Юношеская, владение 43г" loading="lazy"></noscript>
+            <span class="map-off" id="map-off"></span>
+          </span>
+          <span class="map-cap">Открыть на Яндекс Картах <svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M9 6h9v9M18 6 6 18"/></svg></span>
+        </a>
       </figure>
     </div>
   </section>
@@ -253,10 +275,10 @@
   </div>
 </dialog>
 
-<script src="config.js?v=7db44ef4"></script>
+<script src="config.js?v=5fc22877"></script>
 <script src="content.js"></script>
 <script src="works-vk.js"></script>
-<script src="demo.js?v=7db44ef4"></script>
-<script src="app.js?v=7db44ef4" onerror="document.documentElement.classList.remove('js')"></script>
+<script src="demo.js?v=5fc22877"></script>
+<script src="app.js?v=5fc22877" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>

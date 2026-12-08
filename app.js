@@ -47,8 +47,13 @@
   var CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   var STAR = '<svg viewBox="0 0 24 24" aria-hidden="true" class="star"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.2 6-5.5-3-5.5 3 1.2-6-4.5-4.2 6.1-.8z"/></svg>';
 
-  /* C - config.js, B - настройки сборки (пути, значения по умолчанию), RAW - data/content.js, VKRAW - data/works-vk.js */
-  function make(C, B, RAW, VKRAW) {
+  var ROUTE = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>';
+  /* деньги: 100 000 ₽ (неразрывные пробелы, без копеек) */
+  function rub(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " ₽"; }
+
+  /* C - config.js, B - настройки сборки (пути, значения по умолчанию), RAW - data/content.js, VKRAW - data/works-vk.js,
+     DEMO - demo.js (только демо-сборки: демонстрационные условия калькулятора рассрочки) */
+  function make(C, B, RAW, VKRAW, DEMO) {
     var VALS = RAW && typeof RAW === "object" && RAW.values && typeof RAW.values === "object" ? RAW.values : {};
     var DEF = B.defaults || {};
     function cv(key) {
@@ -70,6 +75,105 @@
     function payOwn() { return yes("рассрочка.своя.показывать"); }
     function payBank() { return yes("рассрочка.банки.показывать") && !!cv("рассрочка.банки.список"); }
     function payShort() { return payOwn() && payBank() ? "своя или через банк" : payOwn() ? "своя, без банка" : payBank() ? "через банк" : ""; }
+
+    /* ---------- v3.4: калькулятор своей рассрочки (fail-closed) ----------
+       Условия только из таблицы ("рассрочка.калькулятор.*") и только если владельцы их включили И подтвердили.
+       Значений по умолчанию нет: пустое, неверное или несогласованное условие - калькулятора нет, вместо него нейтральная фраза.
+       Неизвестный первый взнос не считается нулевым, максимальный срок не означает, что доступны все сроки до него.
+       Те же правила для ячеек проверяет сервер (server/sync-sheet.php), здесь они проверяются ещё раз: данные могли прийти битыми.
+       В демо-сборках, если в таблице условий нет, - демонстрационные условия из demo.js с пометкой в самом калькуляторе (текст пометок тоже в demo.js). */
+    var IP = "рассрочка.калькулятор.";
+    function instMonths(s) {
+      var t = String(s == null ? "" : s).trim();
+      if (!/^\d{1,2}(\s*[,;\s]\s*\d{1,2})*$/.test(t)) return null;
+      var a = t.split(/[,;\s]+/).map(Number).sort(function (x, y) { return x - y; });
+      if (a.length > 12 || a.some(function (m, i) { return m < 1 || m > 60 || (i && m === a[i - 1]); })) return null;
+      return a;
+    }
+    function instDown(s) {
+      var t = String(s == null ? "" : s).trim().replace(/\s+/g, " ").toLowerCase(), m;
+      if (t === "без первого взноса") return { k: "none", v: 0 };
+      if ((m = t.match(/^(\d{1,2})\s*%$/))) return +m[1] >= 1 && +m[1] <= 90 ? { k: "pct", v: +m[1] } : null;
+      if ((m = t.match(/^(\d[\d  ]{0,10})\s*(?:₽|р\.?|руб\.?)?$/))) { var r = +m[1].replace(/\D/g, ""); return r >= 100 && r <= 50000000 ? { k: "rub", v: r } : null; }
+      return null;
+    }
+    function instRub(s) {
+      var m = String(s == null ? "" : s).trim().match(/^(\d[\d  ]{0,11})\s*(?:₽|р\.?|руб\.?)?$/i);
+      var n = m ? +m[1].replace(/\D/g, "") : 0;
+      return n >= 1000 && n <= 50000000 ? n : 0;
+    }
+    /* проверки между условиями; null - калькулятор не показывается */
+    function instCheck(q) {
+      if (!q.months || !q.down || !q.min || !q.max || q.min >= q.max) return null;
+      if (q.down.k === "rub" && q.down.v >= q.min) return null;
+      var upTo = int("рассрочка.своя.срок_до_месяцев", 1, 120);
+      var nMax = q.months[q.months.length - 1];
+      if (upTo && nMax > upTo) return null;
+      // остаток после первого взноса при минимальной сумме - не меньше 100 ₽ на платёж: тогда округление вверх
+      // всегда оставляет последний платёж больше нуля и не больше остальных
+      var restMin = q.min - (q.down.k === "rub" ? q.down.v : q.down.k === "pct" ? Math.round(q.min * q.down.v / 100) : 0);
+      if (restMin < 100 * nMax) return null;
+      return q;
+    }
+    function inst() {
+      // только своя рассрочка без процентов: калькулятор не считает проценты, комиссии и удорожание
+      if (!payOwn() || !yes("рассрочка.своя.без_переплаты")) return null;
+      if (yes(IP + "показывать") && yes(IP + "условия_подтверждены")) {
+        var q = instCheck({ months: instMonths(cv(IP + "сроки_месяцев")), down: instDown(cv(IP + "первый_взнос")), min: instRub(cv(IP + "сумма_от")), max: instRub(cv(IP + "сумма_до")) });
+        if (q) return q;
+      }
+      var d = B.flavor !== "prod" && DEMO && DEMO.installment;
+      if (d && Array.isArray(d.months)) {
+        var qd = instCheck({ months: instMonths(d.months.join(", ")), down: d.down === "уточняется" ? { k: "unknown", v: 0 } : instDown(d.down), min: instRub(String(d.min)), max: instRub(String(d.max)) });
+        if (qd) { qd.demo = true; qd.badge = String(d.badge || ""); qd.label = String(d.label || ""); return qd; }
+      }
+      return null;
+    }
+    function instStep(q) { var r = q.max - q.min; return r <= 300000 ? 1000 : r <= 1500000 ? 5000 : 10000; }
+    /* сумма по умолчанию - круглые 100 000 ₽ в пределах условий (не цена какого-то изделия) */
+    function instStart(q) { var st = instStep(q), v = Math.min(Math.max(100000, q.min), q.max); return Math.min(q.max, q.min + Math.round((v - q.min) / st) * st); }
+    /* Платёж = (стоимость - первый взнос) / число платежей. Округление вверх до рубля, последний платёж - остаток:
+       он не больше остальных, а сумма всех платежей ровно равна стоимости заказа, не больше. */
+    function instCalc(q, S, n) {
+      var D = q.down.k === "pct" ? Math.round(S * q.down.v / 100) : q.down.k === "rub" ? q.down.v : 0;
+      var rest = S - D, pay = Math.ceil(rest / n);
+      return { sum: S, n: n, down: D, rest: rest, pay: pay, last: rest - pay * (n - 1) };
+    }
+    function instDownText(q, D) { return q.down.k === "pct" ? rub(D) + " (" + q.down.v + "%)" : q.down.k === "rub" ? rub(D) : q.down.k === "none" ? "без первого взноса" : "уточняется"; }
+    function months(n) { return n + " " + plural(n, "месяц", "месяца", "месяцев"); }
+    function instList(a) { return a.length === 1 ? months(a[0]) : a.slice(0, -1).join(", ") + " или " + months(a[a.length - 1]); }
+    function instHtml(q) {
+      var st = instStep(q), S = instStart(q), n = q.months[q.months.length - 1], r = instCalc(q, S, n);
+      var pct = ((S - q.min) / (q.max - q.min) * 100).toFixed(2);
+      var data = esc(JSON.stringify({ m: q.months, d: q.down, min: q.min, max: q.max, step: st }));
+      var terms = q.months.length > 1
+        ? '<fieldset class="inst-terms"><legend>Срок рассрочки</legend><div class="inst-term-row" style="--n:' + q.months.length + '">' + q.months.map(function (m) {
+            return '<label class="inst-term"><input type="radio" name="inst-m" value="' + m + '"' + (m === n ? " checked" : "") + '><span aria-hidden="true">' + m + " <small>мес</small></span><span class=\"sr-only\">" + months(m) + "</span></label>";
+          }).join("") + "</div></fieldset>"
+        : '<p class="inst-one"><span>Срок рассрочки</span><strong>' + months(n) + "</strong></p>";
+      return '<div class="inst" id="inst" role="group" aria-labelledby="inst-h" data-inst="' + data + '">' +
+        (q.demo ? '<p class="inst-demo">' + esc(q.badge) + "</p>" : "") +
+        '<p class="inst-h" id="inst-h">Примерный платёж</p>' +
+        '<div class="inst-sum"><label for="inst-sum">Стоимость заказа</label><span class="inst-field"><input id="inst-sum" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="' + rub(S).replace(/ ₽$/, "").replace(/ /g, " ") + '" aria-describedby="inst-lim"><span aria-hidden="true">₽</span></span></div>' +
+        '<input class="inst-range" id="inst-range" type="range" min="' + q.min + '" max="' + q.max + '" step="' + st + '" value="' + S + '" style="--p:' + pct + '%" aria-label="Стоимость заказа" aria-valuetext="' + rub(S) + '" aria-describedby="inst-lim">' +
+        '<p class="inst-lim" id="inst-lim"><span>от ' + rub(q.min) + "</span> <span>до " + rub(q.max) + "</span></p>" +
+        terms +
+        '<div class="inst-out">' +
+          '<p class="inst-down"><span>Первый взнос</span><strong id="inst-down">' + instDownText(q, r.down) + "</strong></p>" +
+          '<p class="inst-pay"><span>Примерный платёж в месяц' + (q.down.k === "unknown" ? "<small>без учёта первого взноса</small>" : "") + '</span><strong id="inst-pay">' + rub(r.pay) + "</strong></p>" +
+          '<p class="inst-last" id="inst-last"' + (r.last === r.pay ? " hidden" : "") + ">Последний платёж <strong>" + rub(r.last) + "</strong></p>" +
+        "</div>" +
+        '<p class="inst-note">Расчёт предварительный. Окончательный первый взнос и график платежей определяются при заключении договора.</p>' +
+        '<p class="sr-only" id="inst-live" aria-live="polite"></p>' +
+        "</div>";
+    }
+    /* те же условия текстом: видны и без JavaScript (калькулятор без него не показывается) */
+    function instTermsHtml(q) {
+      return (q.demo ? '<p class="inst-demo-s">' + esc(q.label) + "</p>" : "") + '<dl class="inst-dl">' +
+        "<div><dt>Срок</dt><dd>" + instList(q.months) + "</dd></div>" +
+        "<div><dt>Первый взнос</dt><dd>" + (q.down.k === "pct" ? q.down.v + "% от стоимости" : instDownText(q, q.down.v)) + "</dd></div>" +
+        "<div><dt>Стоимость заказа</dt><dd>от " + rub(q.min) + " до " + rub(q.max) + "</dd></div></dl>";
+    }
 
     /* Фото: свои (img/w, webp 480/960/1440) и из ВК (img/vk) */
     function widths(w) { var out = []; [480, 960, 1440].some(function (s) { var x = Math.min(s, w); out.push(x); return x === w; }); return out; }
@@ -194,16 +298,20 @@
 
       // рассрочка: своя и через банки - раздельно. Своя - без процентов (ответ владельцев 07.12.2026), срок - только из таблицы.
       // У банковской ни ставки, ни срока: условия сообщает банк.
+      // v3.4: у своей - калькулятор (только на подтверждённых условиях) или нейтральная фраза. Банковская - отдельной, более тихой карточкой.
       var cards = [];
       if (payOwn()) {
-        var tags = [], m = int("рассрочка.своя.срок_до_месяцев", 1, 60);
+        var tags = [], m = int("рассрочка.своя.срок_до_месяцев", 1, 60), q = inst();
         if (yes("рассрочка.своя.без_переплаты")) tags.push("без процентов");
         if (m) tags.push("до " + m + " " + plural(m, "месяца", "месяцев", "месяцев"));
-        cards.push('<div class="pay-card"><h4>Своя рассрочка</h4>' + (tags.length ? '<p class="pay-tags">' + tags.map(function (t) { return "<span>" + esc(t) + "</span>"; }).join("") + "</p>" : "") +
-          "<p>" + esc(cv("рассрочка.своя.условия")) + "</p></div>");
+        cards.push('<div class="pay-card pay-own' + (q ? " has-calc" : "") + '"><div class="pay-own-text"><h4>Своя рассрочка</h4>' + (tags.length ? '<p class="pay-tags">' + tags.map(function (t) { return "<span>" + esc(t) + "</span>"; }).join("") + "</p>" : "") +
+          "<p>" + esc(cv("рассрочка.своя.условия")) + "</p>" +
+          (q ? instTermsHtml(q) : '<p class="pay-note">Возможна рассрочка от компании. Условия уточняйте при оформлении заказа.</p>') + "</div>" +
+          (q ? instHtml(q) : "") + "</div>");
       }
       if (payBank()) {
-        cards.push('<div class="pay-card"><h4>Через банк</h4><p class="pay-banks">' + esc(cv("рассрочка.банки.список")) + "</p><p>" + esc(cv("рассрочка.банки.условия")) + "</p></div>");
+        cards.push('<div class="pay-card pay-bank"><h4>Через банк</h4><p class="pay-banks">' + esc(cv("рассрочка.банки.список")) + "</p><p>" + esc(cv("рассрочка.банки.условия")) + "</p>" +
+          '<p class="pay-sep">Это отдельная услуга банка, условия своей рассрочки к ней не относятся.</p></div>');
       }
       out["pay-cards"] = cards.join("");
 
@@ -230,7 +338,10 @@
           (mx.url ? '<a class="btn btn-dark" href="' + mx.url + '" target="_blank" rel="noopener" data-ch="max">Написать в MAX</a>' : '<button type="button" class="btn btn-dark" data-ch="max">Написать в MAX</button>') +
         "</span></li>" +
         '<li><a class="ch" href="mailto:' + esc(C.contacts.email) + '" data-ch="mail"><span class="ch-k">Почта</span><span class="ch-v">' + esc(C.contacts.email) + "</span>" + ARROW + "</a></li>" +
-        '<li class="ch ch-addr"><span class="ch-k">Адрес</span><span class="ch-v">' + esc(C.contacts.address) + '</span><span class="ch-sub">' + esc(C.contacts.meet) + ": договоритесь о времени по телефону или в сообщениях.</span></li>";
+        '<li class="ch ch-addr"><span class="ch-k">Адрес</span><span class="ch-v">' + esc(C.contacts.address) + '</span><span class="ch-sub">' + esc(C.contacts.meet) + ": договоритесь о времени по телефону или в сообщениях.</span>" +
+          // v3.4: маршрут в Яндекс Картах до точки - обычная ссылка, работает без JavaScript
+          (C.contacts.map && C.contacts.map.route ? '<span class="ch-acts"><a class="btn btn-dark btn-route" href="' + esc(C.contacts.map.route) + '" target="_blank" rel="noopener" data-ch="route">' + ROUTE + 'Маршрут<span class="sr-only"> в Яндекс Картах</span></a></span>' : "") +
+        "</li>";
       out["foot-geo"] = esc(C.geography.main + ", " + C.geography.also.join(", "));
       out["foot-legal"] = esc(C.legal.ip + " · ИНН " + C.legal.inn + " · ОГРНИП " + C.legal.ogrnip + " · " + C.contacts.address);
 
@@ -250,6 +361,7 @@
     return {
       esc: esc, plural: plural, ruDate: ruDate, typo: typo, hash: hash, cv: cv, yes: yes, int: int, price: price,
       warranty: warranty, payOwn: payOwn, payBank: payBank, payShort: payShort, P: P, img: img,
+      inst: inst, instCalc: instCalc, instDownText: instDownText, instMonths: instMonths, instDown: instDown, instRub: instRub, rub: rub, months: months,
       VK: VK, WORKS: WORKS, work: work, type: type, photoById: photoById, workHtml: workHtml, worksHtml: worksHtml, FIRST: FIRST, RV_FIRST: RV_FIRST, orgItem: orgItem,
       sections: sections, ICON: ICON, ARROW: ARROW, OUT: OUT, CHECK: CHECK, STAR: STAR
     };
@@ -273,7 +385,8 @@
   var RAW = window.OVK_CONTENT;
   // works-vk.js не загрузился или битый - берём снимок сборки (B.vk), чтобы не убрать уже показанные работы из ВК
   var VKD = window.OVK_VK && Array.isArray(window.OVK_VK.items) ? window.OVK_VK : { items: B.vk || [] };
-  var R = window.OVK_RENDER(C, B, RAW, VKD);
+  // demo.js (демонстрационные условия калькулятора рассрочки) - только в демо-сборках; в боевой его нет, и flavor проверяется ещё раз
+  var R = window.OVK_RENDER(C, B, RAW, VKD, B.flavor !== "prod" ? D : null);
   var esc = R.esc, plural = R.plural, ruDate = R.ruDate, cv = R.cv, yes = R.yes, price = R.price, warranty = R.warranty, payShort = R.payShort;
   var P = R.P, img = R.img, VK = R.VK, WORKS = R.WORKS, work = R.work, type = R.type, photoById = R.photoById;
   var ICON = R.ICON, ARROW = R.ARROW, CHECK = R.CHECK;
@@ -561,9 +674,9 @@
     }).join("");
     var w = warranty(), p = payShort();
     if (!p) $$('[data-nav] a[href="#rassrochka"]').forEach(function (a) { a.remove(); });
-    // гарантия в инфо-строке шапки и в меню - из таблицы. Пусто - не упоминается
-    var hw = $("#head-warranty"), mw = $("#menu-warranty");
-    if (w) { hw.textContent = "Гарантия " + w; mw.textContent = " Гарантия " + w + "."; } else { hw.remove(); mw.remove(); }
+    // гарантия в инфо-строке шапки - из таблицы. Пусто - не упоминается. В меню её нет (v3.5: гарантию в меню не дублируем)
+    var hw = $("#head-warranty");
+    if (w) hw.textContent = "Гарантия " + w; else hw.remove();
   }
 
   /* ---------- Hero ---------- */
@@ -715,6 +828,76 @@
     bindOpen(); bindLikes();
   }
 
+  /* ---------- v3.4: калькулятор своей рассрочки ----------
+     Разметку и условия даёт render.js (только подтверждённые условия таблицы или, в демо, демонстрационные).
+     Здесь - только ввод и пересчёт, всё локально: суммы и сроки никуда не отправляются и не сохраняются.
+     События ловит контейнер карточек: если блок перерисуется по свежим данным таблицы, обработчики остаются.
+     Результат для экранного диктора - одна фраза после паузы: ползунок и сроки объявляют себя сами, платёж не повторяется на каждом шаге. */
+  function instBind() {
+    var box = $("#pay-cards"); if (!box) return;
+    var sum = null, liveT = null;
+    function Q() { var el = $("#inst"); if (!el) return null; try { return JSON.parse(el.getAttribute("data-inst")); } catch (e) { return null; } }
+    function digits(v) { return +String(v).replace(/\D/g, "").slice(0, 9) || 0; }
+    function group(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " "); }
+    function show(S, delay) {
+      var el = $("#inst"), q = Q(); if (!el || !q) return;
+      var r = $('input[name="inst-m"]:checked', el), n = r ? +r.value : q.m[q.m.length - 1];
+      var c = R.instCalc({ down: q.d }, S, n), rng = $("#inst-range"), last = $("#inst-last");
+      sum = S;
+      rng.setAttribute("aria-valuetext", R.rub(S));
+      rng.style.setProperty("--p", ((Math.min(Math.max(S, q.min), q.max) - q.min) / (q.max - q.min) * 100).toFixed(2) + "%");
+      $("#inst-down").textContent = R.instDownText({ down: q.d }, c.down);
+      $("#inst-pay").textContent = R.rub(c.pay);
+      last.hidden = c.last === c.pay; $("strong", last).textContent = R.rub(c.last);
+      clearTimeout(liveT);
+      liveT = setTimeout(function () { $("#inst-live").textContent = "Примерный платёж " + R.rub(c.pay) + " в месяц" + (c.last !== c.pay ? ", последний " + R.rub(c.last) : ""); }, delay);
+    }
+    function current() { return sum || +$("#inst-range").value; }
+    function commit(inp) {
+      var q = Q(), el = $("#inst"); if (!q) return;
+      var v = digits(inp.value); v = v ? Math.min(Math.max(v, q.min), q.max) : current();
+      inp.value = group(v); inp.removeAttribute("aria-invalid"); el.classList.remove("is-out");
+      $("#inst-range").value = v; show(v, 300);
+    }
+    box.addEventListener("input", function (e) {
+      var el = $("#inst"), q = Q(); if (!el || !q || !el.contains(e.target)) return;
+      if (e.target.id === "inst-range") { var v = +e.target.value; $("#inst-sum").value = group(v); $("#inst-sum").removeAttribute("aria-invalid"); el.classList.remove("is-out"); show(v, 900); }
+      else if (e.target.id === "inst-sum") {
+        // пока человек печатает, сумма вне пределов не считается: подсказка "от ... до ..." выделяется, результат прежний
+        var s = digits(e.target.value), ok = s >= q.min && s <= q.max;
+        el.classList.toggle("is-out", !!s && !ok);
+        if (s && !ok) e.target.setAttribute("aria-invalid", "true"); else e.target.removeAttribute("aria-invalid");
+        if (ok) { $("#inst-range").value = s; show(s, 1200); }
+      }
+    });
+    box.addEventListener("change", function (e) {
+      var el = $("#inst"); if (!el || !el.contains(e.target)) return;
+      if (e.target.id === "inst-sum") commit(e.target);
+      else if (e.target.name === "inst-m") show(current(), 500);
+    });
+    box.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "inst-sum") { e.preventDefault(); commit(e.target); } });
+  }
+
+  /* ---------- v3.4: карта в контактах ----------
+     Статическая картинка Конструктора Яндекс Карт. Запрос к Яндексу - только когда человек подходит к контактам (не на старте).
+     Место под картинку зарезервировано (width/height), сдвигов нет. Не загрузилась (блокировщик, нет сети, Яндекс недоступен,
+     нет ответа 8 с) - вместо неё спокойная плашка со ссылкой на Яндекс Карты; адрес, "Встречи по записи" и "Маршрут" остаются в контактах текстом. */
+  function mapLazy() {
+    var im = $("#map-img"), box = im && im.closest(".map-box"); if (!im || !im.getAttribute("data-src")) return;
+    var tm = null;
+    // текст плашки - только при ошибке (в HTML его нет: поисковик не возьмёт "не загрузилась" в сниппет)
+    function off() { var o = $("#map-off"); if (!o.firstChild) o.innerHTML = '<span class="map-off-t">Карта Яндекса не загрузилась</span><span class="map-off-a">' + esc(C.contacts.address) + "</span>"; box.classList.add("is-off"); }
+    im.addEventListener("load", function () { clearTimeout(tm); if (im.naturalWidth < 100) { off(); return; } box.classList.remove("is-off"); box.classList.add("is-on"); });
+    im.addEventListener("error", function () { clearTimeout(tm); off(); });
+    function start() {
+      im.src = im.getAttribute("data-src"); im.removeAttribute("data-src");
+      tm = setTimeout(function () { if (!(im.complete && im.naturalWidth)) off(); }, 8000);
+    }
+    if (!("IntersectionObserver" in window)) { start(); return; }
+    var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); start(); } }, { rootMargin: "400px 0px" });
+    io.observe($("#kontakty"));
+  }
+
   /* v3.3: плавающей кнопки расчёта на телефоне больше нет (перекрывала кнопки первого экрана, мастер-промт запрещает липкую "Заказать").
      К расчёту ведут шапка, меню, кнопка первого экрана, "Хочу похожую" и контакты. */
 
@@ -801,9 +984,18 @@
     $("[data-max]", h).onclick = function () { maxAction($("#head-status")); };
 
     var dlg = $("#head-menu"), btn = $("#head-menu-btn"), timer = 0;
+    /* v3.5: картинки плиток грузятся только при первом открытии меню (до этого у них нет src). Повторное открытие их не трогает,
+       браузер берёт из кеша. Ошибка загрузки - картинка прячется, плитка с текстом остаётся. */
+    function menuImages() {
+      $$("img[data-src]", dlg).forEach(function (im) {
+        im.onerror = function () { im.parentNode.classList.add("is-broken"); };
+        im.src = im.getAttribute("data-src"); im.removeAttribute("data-src");
+      });
+    }
     function open() {
       if (dlg.open) return;
       clearTimeout(timer);
+      menuImages();
       document.documentElement.classList.add("menu-open");
       dlg.showModal();
       btn.setAttribute("aria-expanded", "true");
@@ -948,7 +1140,7 @@
 
   if (st.step > 1 && !st.type) st.step = 1;
   // если скрипт упал на старте, снимаем класс js: тогда видно всё статичное содержимое, включая работы после пятой
-  try { lazyFig(); renderBlocks(); applyContent(); renderHero(); renderOrgs(); reviewsMore(); renderFilters(); renderWorks(); renderPanel(); header(); flat(); statusPanel(); owner(); }
+  try { lazyFig(); renderBlocks(); instBind(); mapLazy(); applyContent(); renderHero(); renderOrgs(); reviewsMore(); renderFilters(); renderWorks(); renderPanel(); header(); flat(); statusPanel(); owner(); }
   catch (e) { document.documentElement.classList.remove("js"); throw e; }
   document.documentElement.classList.add("js-ready");
 })();

@@ -141,20 +141,75 @@ body { padding-top: var(--head-h); }
 @media (min-width: 1024px) and (max-width: 1239px) { .hn-pay, .hn-rev { display: none !important; } .head-nav a { padding: 0 9px; } }
 @media (min-width: 1240px) { .head-row { gap: 18px; } }
 
-/* Меню на телефоне: полноэкранный модальный диалог, появление 200 мс (opacity + transform) */
+/* Меню на телефоне (v3.5): полноэкранный модальный диалог с плитками, появление 200 мс (opacity + transform).
+   Иерархия: оранжевая плитка расчёта > две плитки с картинками > тёмная плитка контактов > текстовые плитки > ссылки.
+   Размеры шрифтов в rem: растут вместе с настройкой размера текста в браузере. Плитки без фиксированной высоты. */
 html.menu-open { overflow: hidden; }
-.menu { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0 var(--gut) calc(24px + env(safe-area-inset-bottom)); border: 0; background: var(--paper); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; opacity: 0; transform: translateY(-10px); transition: opacity .2s var(--ease), transform .2s var(--ease); }
+.menu { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0 var(--gut) calc(20px + env(safe-area-inset-bottom)); border: 0; background: var(--paper); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; opacity: 0; transform: translateY(-10px); transition: opacity .2s var(--ease), transform .2s var(--ease); }
 .menu.is-open { opacity: 1; transform: none; }
 .menu::backdrop { background: rgba(29, 27, 25, .2); }
-.menu-top { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+.menu-in { max-width: 560px; margin: 0 auto; }
+/* верх меню прилипает внутри диалога: кнопка закрытия видна при любой прокрутке меню */
+.menu-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding-top: env(safe-area-inset-top); background: var(--paper); }
 .menu-close { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: transparent; }
 .menu-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.menu-nav { display: flex; flex-direction: column; margin-top: 8px; border-top: 1px solid var(--line); }
-.menu-nav a { display: flex; align-items: center; min-height: 54px; padding: 4px 0; border-bottom: 1px solid var(--line); font: 600 20px/1.2 var(--display); letter-spacing: -0.01em; text-decoration: none; }
-.menu-contacts { display: grid; gap: 10px; margin-top: 24px; max-width: 520px; }
-.menu-status { font-size: 15px; line-height: 1.45; }
+.menu-nav { display: grid; gap: 8px; margin-top: 2px; }
+.mt { position: relative; display: flex; min-width: 0; border-radius: 14px; color: var(--ink); text-decoration: none; -webkit-tap-highlight-color: transparent; transition: transform .12s var(--ease); }
+.mt:active { transform: scale(.985); }
+.mt:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 14px; }
+.mt-t { display: block; font: 600 1.0625rem/1.2 var(--display); letter-spacing: -0.01em; overflow-wrap: break-word; }
+.mt-s { display: block; font: 400 .875rem/1.35 var(--text); overflow-wrap: break-word; }
+.mt-arr { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* 1. главное действие */
+.mt-main { flex-direction: column; justify-content: center; gap: 4px; min-height: 92px; padding: 16px 56px 16px 18px; background: var(--acc); }
+.mt-main .mt-t { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.mt-main .mt-s { font-size: .9375rem; font-weight: 500; }
+.mt-main .mt-arr { position: absolute; right: 18px; top: 50%; width: 24px; height: 24px; margin-top: -12px; }
+/* пары плиток: две в ряд, на очень узком экране (или крупном тексте) - одна под другой */
+.mt-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 8px; }
+.mt-pair > :only-child { grid-column: 1 / -1; }
+/* 2. плитки с картинками: место под картинку задано пропорцией, текст не ждёт загрузки */
+.mt-ph { flex-direction: column; overflow: hidden; background: var(--paper-2); }
+.mt-img { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; background: #DDD6CE; }
+.mt-img-3d { background: var(--paper-2); }
+.mt-img img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.mt-img img:not([src]), .mt-img.is-broken img { visibility: hidden; }
+.mt-ph .mt-t { display: flex; align-items: center; min-height: 48px; padding: 10px 12px 12px; }
+/* низкий экран (телефон горизонтально): картинки плитки площе, чтобы меню не растягивалось на три экрана */
+@media (max-height: 500px) { .mt-img { aspect-ratio: 16 / 7; } }
+/* 3. текстовые плитки */
+.mt-tx { align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 12px 14px; background: var(--paper-2); }
+.mt-tx .mt-t { font-size: 1rem; }
+.mt-tx .mt-arr { color: var(--oak); }
+/* узкий телефон: стрелка отняла бы место у слова "организаций", плитка и без неё читается как ссылка */
+@media (max-width: 399px) { .mt-tx { padding: 12px; } .mt-tx .mt-arr { display: none; } }
+/* 4. контакты: тёмная горизонтальная плитка с 3D-меткой, как блок контактов */
+.mt-geo { align-items: center; gap: 14px; min-height: 84px; padding: 12px 16px 12px 14px; background: var(--night); color: var(--on-night); }
+.mt-pin { flex: none; display: block; width: 40px; aspect-ratio: 119 / 168; }
+.mt-pin img { display: block; width: 100%; height: 100%; }
+.mt-pin.is-broken img, .mt-pin img:not([src]) { visibility: hidden; }
+.mt-geo-tx { min-width: 0; }
+.mt-geo .mt-s { margin-top: 3px; color: var(--on-night-2); }
+/* 5. компактные ссылки */
+.mt-links { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 2px 0 0; padding: 0 2px; }
+.mt-links a { display: inline-flex; align-items: center; min-height: 44px; font: 600 1rem/1.2 var(--display); text-decoration: underline; text-decoration-color: var(--acc); text-decoration-thickness: 2px; text-underline-offset: .3em; }
+/* 6. быстрые действия */
+.menu-contacts { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.mq-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 8px; }
+.menu-contacts .btn { min-height: 56px; padding: 8px 10px; font-size: 1rem; }
+.mq-call { flex-direction: column; gap: 2px; background: var(--ink); color: var(--paper); }
+/* рамка кнопки MAX - граница элемента управления: 3:1 к фону меню (цвет рамки полей) */
+.menu-contacts .btn-ghost { border-color: var(--field-edge); }
+.mq-n { font: 500 .875rem/1.2 var(--text); color: var(--on-night-2); font-variant-numeric: tabular-nums; }
+.menu-status { margin-top: 8px; font-size: .9375rem; line-height: 1.45; }
 .menu-status:not(:empty) { padding: 12px 14px; border-radius: 10px; background: var(--acc-tint); }
-.menu-info { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
+/* без JavaScript: кнопка меню не работает - разделы обычными ссылками под шапкой (на ПК есть навигация в шапке) */
+.nav-nojs { display: none; }
+html:not(.js) .head-menu { display: none; }
+@media (max-width: 1023px) {
+  html:not(.js) .nav-nojs { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 8px var(--gut) 4px; }
+  .nav-nojs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; font-weight: 500; text-decoration: none; }
+}
 
 /* ===== Первый экран ===== */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 32px; }
@@ -298,7 +353,7 @@ html.menu-open { overflow: hidden; }
 /* без JS работает копия из <noscript>, ожидающая подгрузки картинка не показывается */
 html:not(.js) .calc-fig img[data-srcset] { display: none; }
 .calc-fig img[data-srcset] { visibility: hidden; } /* до подстановки адреса браузер показал бы alt текстом */
-.calc-fig figcaption, .contacts-fig figcaption { margin-top: 6px; font-size: 12.5px; letter-spacing: .02em; color: var(--on-night-2); }
+.calc-fig figcaption { margin-top: 6px; font-size: 12.5px; letter-spacing: .02em; color: var(--on-night-2); }
 @media (min-width: 768px) {
   /* строки 1fr сверху и снизу: если картинка выше текста, текст стоит по центру её высоты, а не расползается по строкам */
   .calc-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 40%); grid-template-rows: 1fr auto auto auto 1fr; column-gap: 28px; align-items: start; }
@@ -588,6 +643,71 @@ html:not(.js) .org-n { display: none; }
 .pay-card .pay-banks { color: var(--ink); font-weight: 600; }
 .pay-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .pay-tags span { padding: 4px 10px; border-radius: 999px; background: var(--acc-tint); color: var(--ink); font-size: 14px; font-weight: 600; }
+/* v3.4: своя рассрочка - калькулятор или нейтральная фраза; банковская - отдельная тихая карточка (рамка вместо заливки) */
+.pay-card .pay-note { color: var(--ink); font-weight: 500; padding-left: 12px; border-left: 3px solid var(--acc); }
+.pay-bank { background: transparent; border: 1px solid var(--rule); }
+.pay-card .pay-sep { font-size: 14px; }
+.pay-card .inst-demo-s { margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--oak); }
+.inst-dl { margin: 12px 0 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+.inst-dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.inst-dl dt { font-size: 14px; color: var(--ink-2); }
+.inst-dl dd { margin: 0; font-weight: 600; text-align: right; }
+/* калькулятор: без JavaScript не показывается (остаются условия текстом), с ним - тёмная панель как у расчёта */
+.inst { display: none; }
+.js .inst { display: block; margin-top: 18px; padding: 20px 18px; border-radius: var(--r); background: var(--night); color: var(--on-night); --focus: var(--acc); }
+.pay-card .inst p { margin-top: 0; color: inherit; }
+.pay-card .inst .inst-demo { margin-bottom: 16px; padding: 10px 12px; border-radius: 8px; background: var(--acc-tint); color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.4; }
+.inst-h { font: 600 19px/1.2 var(--display); letter-spacing: -0.01em; }
+.inst-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 14px; }
+.inst-sum label { font-size: 15px; color: var(--on-night-2); }
+.inst-field { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 14px; border: 1px solid var(--field-edge); border-radius: 10px; background: var(--night-2); font: 600 20px/1 var(--display); }
+.inst-field:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
+@media (max-width: 639px) { .inst-field { flex: 1 1 100%; justify-content: flex-end; } }
+.inst-field input { width: 9ch; min-width: 0; flex: 1 1 auto; padding: 0; border: 0; background: transparent; color: var(--on-night); font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+.inst-field input:focus-visible { outline: none; }
+.inst.is-out .inst-field { border-color: var(--acc); }
+.inst.is-out .inst-lim { color: var(--acc); }
+.inst-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 36px; margin: 10px 0 0; background: transparent; cursor: pointer; --p: 0%; }
+.inst-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--acc) var(--p), var(--field-edge) var(--p)); }
+.inst-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: var(--on-night); border: 4px solid var(--acc); }
+.inst-range::-moz-range-track { height: 6px; border-radius: 3px; background: var(--field-edge); }
+.inst-range::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--acc); }
+.inst-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--on-night); border: 4px solid var(--acc); }
+.inst-range:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.inst-lim { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--on-night-2); font-variant-numeric: tabular-nums; }
+.inst-terms { min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
+.inst-terms legend { padding: 0; font-size: 15px; color: var(--on-night-2); }
+/* сроки - сегменты "число над мес": до 4 в ряд даже на 320 px */
+.inst-term-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 6px; max-width: calc(var(--n, 4) * 96px); margin-top: 8px; }
+.inst-term { position: relative; display: block; }
+.inst-term input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.inst-term span[aria-hidden] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; padding: 7px 4px; border: 1px solid var(--field-edge); border-radius: 10px; font: 600 19px/1 var(--display); font-variant-numeric: tabular-nums; transition: background-color .2s var(--ease), border-color .2s var(--ease); }
+.inst-term small { font: 400 12.5px/1 var(--text); color: var(--on-night-2); }
+.inst-term input:checked + span { background: var(--acc); border-color: var(--acc); color: var(--ink); }
+.inst-term input:checked + span small { color: var(--ink); }
+.inst-term input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 3px; }
+.inst-one { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.inst-one span { color: var(--on-night-2); font-size: 15px; }
+.inst-out { display: grid; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rule-night); }
+.inst-down, .inst-pay { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.inst-down > span, .inst-pay > span { font-size: 15px; color: var(--on-night-2); }
+.inst-pay small { display: block; margin-top: 2px; font-size: 13px; color: var(--hint-night); }
+.inst-down strong { font: 600 17px/1.25 var(--display); text-align: right; font-variant-numeric: tabular-nums; }
+.inst-pay strong { font: 600 32px/1 var(--display); letter-spacing: -0.02em; color: var(--acc); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pay-card .inst .inst-last { font-size: 14px; color: var(--on-night-2); text-align: right; }
+.inst-last strong { color: var(--on-night); font-weight: 600; }
+/* узкие телефоны: платёж под подписью, чтобы подпись не ломалась в столбик */
+@media (max-width: 419px) { .inst-pay { flex-direction: column; align-items: flex-start; gap: 6px; } .pay-card .inst .inst-last { text-align: left; } }
+.pay-card .inst .inst-note { margin-top: 14px; font-size: 13.5px; line-height: 1.45; color: var(--on-night-2); }
+@media (min-width: 1024px) {
+  .js .pay-own.has-calc { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: clamp(28px, 3vw, 64px); align-items: start; padding: 28px; }
+  .js .pay-own.has-calc .inst { margin-top: 0; padding: 26px 28px; }
+  .js .has-calc + .pay-bank { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: clamp(28px, 3vw, 64px); grid-auto-flow: row dense; align-items: baseline; padding: 20px 28px; }
+  .js .has-calc + .pay-bank > h4, .js .has-calc + .pay-bank > .pay-banks { grid-column: 1; }
+  .js .has-calc + .pay-bank > p:not(.pay-banks) { grid-column: 2; margin-top: 0; }
+  .js .has-calc + .pay-bank > .pay-sep { margin-top: 6px; }
+  .inst-pay strong { font-size: clamp(32px, 2.6vw, 44px); }
+}
 @media (min-width: 1024px) {
   .process { padding: clamp(64px, 6vw, 112px) 0; }
   .process h2 { font-size: clamp(32px, 2.6vw, 48px); }
@@ -690,17 +810,33 @@ a.ch:hover .ch-v { text-decoration: underline; text-decoration-color: var(--acc)
 .ch-addr .ch-v { white-space: normal; font-size: 18px; }
 .ch-status { font-size: 15px; line-height: 1.45; }
 .ch-status:not(:empty) { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--status-bg); border: 1px solid var(--status-edge); }
-/* v3.3: тёмная квартира - завершение страницы. Телефон: после каналов связи, по центру, ниже всех действий.
-   ПК: в свободной левой колонке под заголовком и кнопкой. Края картинки растворяются в фоне секции маской, без подложек под текстом. */
-.contacts-fig { margin: 28px auto -12px; max-width: 520px; }
-.contacts-fig img { width: 100%; height: auto; -webkit-mask-image: radial-gradient(ellipse 72% 70% at 50% 46%, #000 58%, transparent 100%); mask-image: radial-gradient(ellipse 72% 70% at 50% 46%, #000 58%, transparent 100%); }
-.contacts-fig figcaption { text-align: center; }
+/* v3.4: "Маршрут" рядом с адресом (тихая кнопка, оранжевая метка) */
+.btn-route .ico { color: var(--acc); }
+/* v3.4: карта вместо 3D-квартиры. Телефон: после каналов связи (адрес и "Маршрут" раньше карты). ПК: левая колонка под заголовком и кнопкой.
+   Картинку Яндекса не скругляем, не маскируем, не перекрываем и не красим: логотип и копирайт в её правом нижнем углу видны целиком.
+   Место зарезервировано пропорцией 650×450, при загрузке ничего не сдвигается. */
+.map-fig { margin: 28px 0 0; }
+.map-link { display: block; max-width: 650px; color: var(--on-night); text-decoration: none; }
+.map-box { position: relative; display: block; aspect-ratio: 650 / 450; background: var(--night-2); outline: 1px solid var(--rule-night); }
+.map-box img { display: block; width: 100%; height: auto; }
+#map-img[data-src] { visibility: hidden; } /* до подстановки адреса браузер показал бы alt текстом */
+html:not(.js) #map-img { display: none; } /* без JS работает копия из <noscript> */
+.map-off { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; text-align: center;
+  background-color: var(--night-2); background-image: linear-gradient(var(--rule-night) 1px, transparent 1px), linear-gradient(90deg, var(--rule-night) 1px, transparent 1px); background-size: 32px 32px; }
+.map-box.is-off img { visibility: hidden; }
+.map-box.is-off .map-off { display: flex; }
+.map-off-t { font-size: 14px; color: var(--on-night-2); }
+.map-off-a { font: 600 18px/1.3 var(--display); }
+.map-cap { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; color: var(--on-night-2); }
+.map-link:hover .map-cap { color: var(--on-night); text-decoration: underline; text-decoration-color: var(--acc); }
 @media (min-width: 1024px) {
   .contacts { padding: clamp(64px, 6vw, 112px) 0; }
   .contacts-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: clamp(32px, 4vw, 88px); align-items: center; }
   .contacts-ch { grid-column: 2; grid-row: 1 / span 2; }
-  .contacts-fig { grid-column: 1; grid-row: 2; align-self: end; width: 100%; max-width: 620px; margin: 8px 0 calc(-1 * clamp(40px, 4vw, 80px)); }
-  .contacts-fig figcaption { text-align: left; }
+  .map-fig { grid-column: 1; grid-row: 2; align-self: end; margin: 36px 0 0; }
+  .ch-addr { grid-template-columns: minmax(0, 1fr) auto; }
+  .ch-addr .ch-acts { grid-column: 2; grid-row: 1 / span 3; margin: 0; }
+  .contacts .ch-addr .ch-acts .btn { flex: none; }
   .contacts h2 { font-size: clamp(32px, 2.8vw, 52px); }
   .contacts-grid > div > p { font-size: 18px; }
   .contacts .btn-main { width: auto; }
