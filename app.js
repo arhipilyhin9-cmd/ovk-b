@@ -1,90 +1,30 @@
-/* OVK Group 48 — сайт. Логика здесь; постоянные данные в config.js; то, что владелец меняет сам, —
-   в data/content.js (из Google Таблицы) и data/works-vk.js (посты ВК с хэштегом). Оба файла пишет сервер
-   по расписанию; если их нет или они битые, сайт берёт значения по умолчанию. Внешних запросов нет. */
-(function () {
+/* OVK Group 48 - разметка содержательных блоков (v3.2).
+   Один и тот же код работает в двух местах:
+   - при сборке (tools/build.js, Node): из config.js и значений по умолчанию таблицы получается статичный HTML -
+     работы, отзывы, этапы, организации, рассрочка, контакты, подвал. Он читается без JavaScript;
+   - в браузере (app.js): из актуальных данных (Google Таблица - data/content.js, импорт ВК - data/works-vk.js)
+     получается та же разметка. Если она совпала со снимком сборки (по хэшу data-h), DOM не трогается;
+     если данные поменялись, блок перерисовывается. Ручного дублирования разметки нет.
+   Здесь нет обращений к document и window, кроме регистрации фабрики. */
+(function (root) {
   "use strict";
-  var C = window.OVK_CONFIG;
-  var B = window.OVK_BUILD || { flavor: "demo", paths: { img: "img/w/", vk: "img/vk/" }, defaults: {} };
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function plural(n, a, b, c) { var m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? b : c; }
-
-  /* ---------- Данные из таблицы владельца (с запасными значениями) ---------- */
-  var RAW = window.OVK_CONTENT;
-  var VALS = RAW && typeof RAW === "object" && RAW.values && typeof RAW.values === "object" ? RAW.values : {};
-  var DEF = B.defaults || {};
-  function cv(key) {
-    var v = VALS[key];
-    if (typeof v === "string") return v.trim();
-    return typeof DEF[key] === "string" ? DEF[key] : "";
-  }
-  function yes(key) { return /^(да|yes|1|true)$/i.test(cv(key)); }
-  function int(key, min, max) { var v = cv(key); if (!/^\d{1,3}$/.test(v)) return 0; var n = +v; return n >= min && n <= max ? n : 0; }
-  /* «85000», «85 000 ₽», «25000 / пог. м» → «от 85 000 ₽», «от 25 000 ₽ / пог. м»; иначе пусто */
-  function price(key) {
-    var m = String(cv(key)).match(/^\s*(\d[\d  ]{0,11})\s*(?:₽|р\.?|руб\.?)?\s*(?:\/\s*([^\d<>]{1,20}?))?\s*$/i);
-    if (!m) return "";
-    var n = +m[1].replace(/[^\d]/g, "");
-    if (!(n >= 100 && n <= 50000000)) return "";
-    return "от " + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " ₽" + (m[2] ? " / " + m[2].trim() : "");
-  }
-  function parseDate(s) {
-    var m = String(s || "").trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/); if (!m) return null;
-    var d = new Date(+m[3], +m[2] - 1, +m[1]);
-    return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1 ? d : null;
-  }
   function ruDate(d) { return d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear(); }
-  function warranty() { var n = int("гарантия.месяцев", 1, 120); return n ? n + " " + plural(n, "месяц", "месяца", "месяцев") : ""; }
-  function payOwn() { return yes("рассрочка.своя.показывать"); }
-  function payBank() { return yes("рассрочка.банки.показывать") && !!cv("рассрочка.банки.список"); }
-  function payShort() { return payOwn() && payBank() ? "своя или через банк" : payOwn() ? "своя, без банка" : payBank() ? "через банк" : ""; }
-  function activePromos() {
-    var today = new Date(); today.setHours(0, 0, 0, 0);
-    return [1, 2].map(function (i) {
-      var t = cv("акция" + i + ".заголовок"), d = parseDate(cv("акция" + i + ".действует_до"));
-      return t && d && d >= today ? { title: t, text: cv("акция" + i + ".текст"), until: d } : null;
-    }).filter(Boolean);
+  /* Стандарт текста для авторских текстов из Google Таблицы: прямые кавычки, дефис вместо тире, без точки с запятой.
+     Таблицу не переписываем, приводим только при показе. Отзывы сюда не попадают: они в config.js и не меняются. */
+  function typo(s) {
+    return String(s)
+      .replace(/[«»„“”]/g, '"')
+      .replace(/[—–]/g, "-")
+      .replace(/\s*;\s*/g, ", ")
+      .replace(/,\s*$/, "");
   }
+  /* короткий хэш (djb2) для сверки статичной разметки сборки с разметкой из актуальных данных */
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 
-  /* ---------- Фото: свои (img/w, webp 480/960/1440) и из ВК (img/vk) ---------- */
-  function widths(w) { var out = []; [480, 960, 1440].some(function (s) { var x = Math.min(s, w); out.push(x); return x === w; }); return out; }
-  function P(p) {
-    if (Array.isArray(p)) return { key: p[0], w: p[1], h: p[2], ws: widths(p[1]), url: function (x) { return B.paths.img + p[0] + "-" + x + ".webp"; } };
-    return { key: "vk-" + p.f, w: p.w, h: p.h, ws: p.s, url: function (x) { return B.paths.vk + p.f + "-" + x + "." + p.ext; } };
-  }
-  function img(p, sizes, alt, opts) {
-    opts = opts || {}; var q = P(p);
-    var srcset = q.ws.map(function (x) { return q.url(x) + " " + x + "w"; }).join(", ");
-    var mid = q.ws[Math.min(1, q.ws.length - 1)];
-    return '<img src="' + q.url(mid) + '" srcset="' + srcset + '" sizes="' + sizes + '" width="' + q.w + '" height="' + q.h +
-      '" alt="' + esc(alt || "") + '"' + (opts.eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async">';
-  }
-
-  /* ---------- Работы: из ВК (новые, по хэштегу) + из конфига ---------- */
-  var VKRAW = window.OVK_VK && Array.isArray(window.OVK_VK.items) ? window.OVK_VK.items : [];
-  var VK = VKRAW.filter(function (x) {
-    return x && /^\d+$/.test(String(x.id)) && typeof x.title === "string" && Array.isArray(x.photos) && x.photos.length &&
-      x.photos.every(function (p) { return p && /^[\w-]+$/.test(p.f) && /^(webp|jpg)$/.test(p.ext) && p.w > 0 && p.h > 0 && Array.isArray(p.s) && p.s.length; });
-  }).map(function (x) {
-    var d = /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? new Date(+x.date.slice(0, 4), +x.date.slice(5, 7) - 1, +x.date.slice(8, 10)) : null;
-    var okType = C.types.some(function (t) { return t.id === x.type; });
-    return { no: "vk" + x.id, vk: true, id: +x.id, type: okType ? x.type : null, cat: okType ? x.type : "other", title: x.title,
-      text: typeof x.text === "string" ? x.text : "", date: d, photos: x.photos, alt: x.title, notes: [] };
-  });
-  var WORKS = VK.concat(C.works);
-  function work(no) { return WORKS.filter(function (w) { return w.no === no; })[0]; }
-  function type(id) { return C.types.filter(function (t) { return t.id === id; })[0]; }
-  function photoById(id) {
-    for (var i = 0; i < C.works.length; i++) for (var j = 0; j < C.works[i].photos.length; j++)
-      if (C.works[i].photos[j][0] === id) return C.works[i].photos[j];
-    return null;
-  }
-  function workLabel(w) { return w.vk ? "«" + w.title + "»" : "№" + w.no + " «" + w.title + "»"; }
-
-  /* ---------- Линейные чертежи (план и фасад), один штрих ---------- */
+  /* Линейные чертежи (план и фасад), один штрих */
   var S = function (body) { return '<svg viewBox="0 0 64 48" aria-hidden="true" class="draw">' + body + "</svg>"; };
   var ROOM = '<rect class="room" x="3" y="3" width="58" height="42"/>';
   var ICON = {
@@ -102,18 +42,263 @@
     free: S('<rect x="12" y="6" width="40" height="34"/><path d="M32 6v34M14 40v4M50 40v4M8 44h48"/>'),
     room: S(ROOM + '<rect class="f" x="3" y="3" width="58" height="9"/><rect class="f" x="3" y="12" width="9" height="33"/><rect class="f" x="52" y="12" width="9" height="33"/>')
   };
+  var ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  var OUT = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M9 6h9v9M18 6 6 18"/></svg>';
+  var CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var STAR = '<svg viewBox="0 0 24 24" aria-hidden="true" class="star"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.2 6-5.5-3-5.5 3 1.2-6-4.5-4.2 6.1-.8z"/></svg>';
+
+  /* C - config.js, B - настройки сборки (пути, значения по умолчанию), RAW - data/content.js, VKRAW - data/works-vk.js */
+  function make(C, B, RAW, VKRAW) {
+    var VALS = RAW && typeof RAW === "object" && RAW.values && typeof RAW.values === "object" ? RAW.values : {};
+    var DEF = B.defaults || {};
+    function cv(key) {
+      var v = VALS[key];
+      if (typeof v === "string") return typo(v.trim());
+      return typeof DEF[key] === "string" ? typo(DEF[key]) : "";
+    }
+    function yes(key) { return /^(да|yes|1|true)$/i.test(cv(key)); }
+    function int(key, min, max) { var v = cv(key); if (!/^\d{1,3}$/.test(v)) return 0; var n = +v; return n >= min && n <= max ? n : 0; }
+    /* «85000», «85 000 ₽», «25000 / пог. м» → «от 85 000 ₽», «от 25 000 ₽ / пог. м»; иначе пусто */
+    function price(key) {
+      var m = String(cv(key)).match(/^\s*(\d[\d  ]{0,11})\s*(?:₽|р\.?|руб\.?)?\s*(?:\/\s*([^\d<>]{1,20}?))?\s*$/i);
+      if (!m) return "";
+      var n = +m[1].replace(/[^\d]/g, "");
+      if (!(n >= 100 && n <= 50000000)) return "";
+      return "от " + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " ₽" + (m[2] ? " / " + m[2].trim() : "");
+    }
+    function warranty() { var n = int("гарантия.месяцев", 1, 120); return n ? n + " " + plural(n, "месяц", "месяца", "месяцев") : ""; }
+    function payOwn() { return yes("рассрочка.своя.показывать"); }
+    function payBank() { return yes("рассрочка.банки.показывать") && !!cv("рассрочка.банки.список"); }
+    function payShort() { return payOwn() && payBank() ? "своя или через банк" : payOwn() ? "своя, без банка" : payBank() ? "через банк" : ""; }
+
+    /* Фото: свои (img/w, webp 480/960/1440) и из ВК (img/vk) */
+    function widths(w) { var out = []; [480, 960, 1440].some(function (s) { var x = Math.min(s, w); out.push(x); return x === w; }); return out; }
+    function P(p) {
+      if (Array.isArray(p)) return { key: p[0], w: p[1], h: p[2], ws: widths(p[1]), url: function (x) { return B.paths.img + p[0] + "-" + x + ".webp"; } };
+      return { key: "vk-" + p.f, w: p.w, h: p.h, ws: p.s, url: function (x) { return B.paths.vk + p.f + "-" + x + "." + p.ext; } };
+    }
+    function img(p, sizes, alt, opts) {
+      opts = opts || {}; var q = P(p);
+      var srcset = q.ws.map(function (x) { return q.url(x) + " " + x + "w"; }).join(", ");
+      var mid = q.ws[Math.min(1, q.ws.length - 1)];
+      return '<img src="' + q.url(mid) + '" srcset="' + srcset + '" sizes="' + sizes + '" width="' + q.w + '" height="' + q.h +
+        '" alt="' + esc(alt || "") + '"' + (opts.eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async">';
+    }
+
+    /* Работы: из ВК (новые, по хэштегу) + из конфига */
+    var VKL = VKRAW && Array.isArray(VKRAW.items) ? VKRAW.items : [];
+    var VK = VKL.filter(function (x) {
+      return x && /^\d+$/.test(String(x.id)) && typeof x.title === "string" && Array.isArray(x.photos) && x.photos.length &&
+        x.photos.every(function (p) { return p && /^[\w-]+$/.test(p.f) && /^(webp|jpg)$/.test(p.ext) && p.w > 0 && p.h > 0 && Array.isArray(p.s) && p.s.length; });
+    }).map(function (x) {
+      var d = /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? new Date(+x.date.slice(0, 4), +x.date.slice(5, 7) - 1, +x.date.slice(8, 10)) : null;
+      var okType = C.types.some(function (t) { return t.id === x.type; });
+      return { no: "vk" + x.id, vk: true, id: +x.id, type: okType ? x.type : null, cat: okType ? x.type : "other", title: x.title,
+        text: typeof x.text === "string" ? x.text : "", date: d, photos: x.photos, alt: x.title, notes: [] };
+    });
+    // один пост ВК - одна работа, даже если импорт по ошибке записал его дважды
+    var seen = {};
+    VK = VK.filter(function (w) { if (seen[w.no]) return false; seen[w.no] = 1; return true; });
+    var WORKS = VK.concat(C.works);
+    function work(no) { return WORKS.filter(function (w) { return w.no === no; })[0]; }
+    function type(id) { return C.types.filter(function (t) { return t.id === id; })[0]; }
+    function photoById(id) {
+      for (var i = 0; i < C.works.length; i++) for (var j = 0; j < C.works[i].photos.length; j++)
+        if (C.works[i].photos[j][0] === id) return C.works[i].photos[j];
+      return null;
+    }
+
+    function workInfo(w) {
+      var t = type(w.type);
+      if (w.vk) {
+        return '<div class="work-info"><p class="work-meta"><span class="no">ВК</span>' + (w.date ? "Новая работа · " + ruDate(w.date) : "Новая работа") + " · " + w.photos.length + " фото</p>" +
+          '<h3 id="wt-' + w.no + '">' + esc(w.title) + "</h3>" + (w.text ? '<div class="work-text">' + w.text.split(/\n+/).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("") + "</div>" : "") +
+          '<a class="work-post" href="' + C.contacts.vk.post + w.id + '" target="_blank" rel="noopener">Пост во ВКонтакте ' + OUT + "</a>" +
+          '<button type="button" class="btn btn-like" data-like="' + w.no + '">Хочу похожую</button></div>';
+      }
+      return '<div class="work-info"><p class="work-meta"><span class="no">№' + w.no + "</span>" + esc(t.label) + " · " + w.photos.length + " фото</p>" +
+        '<h3 id="wt-' + w.no + '">' + esc(w.title) + '</h3><ul class="notes">' + w.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>" +
+        '<button type="button" class="btn btn-like" data-like="' + w.no + '">Хочу похожую</button></div>';
+    }
+    /* Карточка работы. Подпись к фото - видимые номер, название и заметки работы рядом с лентой (в той же статье);
+       alt первого фото - описание работы, у остальных - название и номер фото.
+       data-h - хэш самой карточки: по нему браузер узнаёт карточку из статичной разметки и не пересоздаёт её. */
+    function workHtml(w) {
+      var n = w.photos.length;
+      var h = '<div class="strip-wrap"><div class="work-strip" role="list" aria-label="Фото: ' + esc(w.title) + '">' + w.photos.map(function (p, i) {
+          var q = P(p), wide = q.w > q.h;
+          return '<figure role="listitem" class="wp' + (wide ? " wide" : "") + '" style="--ar:' + q.w + "/" + q.h + '"><button type="button" class="ph-btn" data-open="' + w.no + ":" + i + '" aria-label="Открыть фото ' + (i + 1) + " из " + n + '">' +
+            img(p, "(min-width: 1024px) 34vw, 82vw", i === 0 ? w.alt : w.title + ", фото " + (i + 1)) + "</button></figure>";
+        }).join("") +
+        /* хвост ленты на ПК: заполняет пустое место, если фото меньше ширины ряда */
+        '<div class="strip-end" role="listitem"><p class="se-t">Нравится эта работа?</p><p class="se-p">Добавим её в сообщение для расчёта: мы сразу поймём, какую мебель вы хотите.</p><button type="button" class="btn btn-like" data-like="' + w.no + '" tabindex="-1">Хочу похожую</button></div>' +
+        "</div>" +
+        (n > 1 ? '<button type="button" class="strip-nav prev" aria-label="Предыдущие фото" disabled><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button type="button" class="strip-nav next" aria-label="Следующие фото">' + ARROW + "</button>" : "") + "</div>" +
+        workInfo(w);
+      return '<article class="work" id="work-' + w.no + '" aria-labelledby="wt-' + w.no + '" data-h="' + hash(h) + '">' + h + "</article>";
+    }
+    var FIRST = 5;
+
+    function orgsHtml() {
+      var list = C.commercial && C.commercial.clients || [];
+      return list.map(function (o, k) {
+        var links = o.posts.map(function (id, i) {
+          return '<a href="' + C.contacts.vk.post + id + '" target="_blank" rel="noopener" aria-label="' + esc(o.name) + ": пост " + (i + 1) + ' во ВКонтакте">' + (o.posts.length > 1 ? "Пост " + (i + 1) : "Пост во ВКонтакте") + " " + OUT + "</a>";
+        }).join("");
+        var ph = (o.photos || []).length ? '<div class="org-photos">' + o.photos.map(function (p, i) {
+          return '<button type="button" class="ph-btn" data-open="org' + k + ":" + i + '" aria-label="Открыть фото ' + (i + 1) + '">' + img(p, "(min-width: 1024px) 14vw, 40vw", i === 0 && o.caption ? o.caption : "") + "</button>";
+        }).join("") + "</div>" : "";
+        return '<li class="org">' + ph + "<h3>" + esc(o.name) + (o.place ? '<span class="org-place">' + esc(o.place) + "</span>" : "") + "</h3>" +
+          (o.caption ? '<p class="org-cap">' + esc(o.caption) + "</p>" : "") + '<p class="org-links">' + links + "</p></li>";
+      }).join("");
+    }
+
+    /* Отзывы: абзацы и главное жирным, текст не меняется */
+    function reviewHtml(r) {
+      var parts = [r.text];
+      (r.breaks || []).forEach(function (b) {
+        var last = parts.pop(), i = last.indexOf(b);
+        if (i > 0) { parts.push(last.slice(0, i).replace(/\s+$/, "")); parts.push(last.slice(i)); } else parts.push(last);
+      });
+      var keyDone = false;
+      var ps = parts.map(function (p) {
+        var i = r.key && !keyDone ? p.indexOf(r.key) : -1;
+        if (i < 0) return "<p>" + esc(p) + "</p>";
+        keyDone = true;
+        return "<p>" + esc(p.slice(0, i)) + "<strong>" + esc(r.key) + "</strong>" + esc(p.slice(i + r.key.length)) + "</p>";
+      });
+      return '<blockquote class="rv"><div class="rv-text">' + ps.join("") + "</div>" +
+        (r.addon ? '<p class="rv-add"><span>Дополнение, ' + esc(r.addon.date) + ":</span> " + esc(r.addon.text) + "</p>" : "") +
+        "<footer><strong>" + esc(r.by) + "</strong><span>" + esc(r.date) + "</span>" + (r.order ? '<span class="rv-order">Заказ: ' + esc(r.order) + "</span>" : "") + "</footer></blockquote>";
+    }
+
+    /* Блоки страницы: id контейнера → разметка. Сборка заполняет ими index.html, браузер сверяет и при надобности обновляет. */
+    function sections() {
+      var w = warranty(), p = payShort(), out = {};
+      var f = ["<li>Свой цех в Липецке с " + C.brand.since + " года</li>"];
+      if (w) f.push("<li>Гарантия " + esc(w) + "</li>");
+      if (p) f.push('<li><a href="#rassrochka">Рассрочка: ' + esc(p) + "</a></li>");
+      out["hero-facts"] = f.join("");
+      out["hero-rating"] = STAR + "<strong>" + C.rating.value + "</strong> по " + C.rating.count + " " + plural(C.rating.count, "отзыву", "отзывам", "отзывам") + ' во ВКонтакте · <a href="#otzyvy">читать</a>';
+      out["tier-plan"] = ICON.corner;
+
+      out["process-list"] = C.process.map(function (s, i) {
+        return '<li><span class="pn" aria-hidden="true">' + (i + 1) + "</span><h3>" + esc(s.title) + "</h3><p>" + esc(s.text) + (s.warranty && w ? " <strong>Гарантия " + esc(w) + ".</strong>" : "") + "</p>" +
+          (s.quote ? '<blockquote><p>"' + esc(s.quote.text) + '"</p><footer>' + esc(s.quote.by) + ", отзыв во ВКонтакте</footer></blockquote>" : "") + "</li>";
+      }).join("");
+
+      // рассрочка: своя и через банки - раздельно. Своя - без процентов (ответ владельцев 07.12.2026), срок - только из таблицы.
+      // У банковской ни ставки, ни срока: условия сообщает банк.
+      var cards = [];
+      if (payOwn()) {
+        var tags = [], m = int("рассрочка.своя.срок_до_месяцев", 1, 60);
+        if (yes("рассрочка.своя.без_переплаты")) tags.push("без процентов");
+        if (m) tags.push("до " + m + " " + plural(m, "месяца", "месяцев", "месяцев"));
+        cards.push('<div class="pay-card"><h4>Своя рассрочка</h4>' + (tags.length ? '<p class="pay-tags">' + tags.map(function (t) { return "<span>" + esc(t) + "</span>"; }).join("") + "</p>" : "") +
+          "<p>" + esc(cv("рассрочка.своя.условия")) + "</p></div>");
+      }
+      if (payBank()) {
+        cards.push('<div class="pay-card"><h4>Через банк</h4><p class="pay-banks">' + esc(cv("рассрочка.банки.список")) + "</p><p>" + esc(cv("рассрочка.банки.условия")) + "</p></div>");
+      }
+      out["pay-cards"] = cards.join("");
+
+      out["about-facts"] =
+        "<div><dt>Цех и встречи</dt><dd>" + esc(C.contacts.address) + ". " + esc(C.contacts.meet) + ".</dd></div>" +
+        (w ? "<div><dt>Гарантия</dt><dd>" + esc(w) + "</dd></div>" : "") +
+        "<div><dt>Где работаем</dt><dd>" + esc(C.geography.main) + ", а также " + C.geography.also.slice(0, -1).map(esc).join(", ") + " и " + esc(C.geography.also.slice(-1)[0]) + ".</dd></div>";
+      out["about-quotes"] = C.aboutQuotes.map(function (q) { return '<li><blockquote><p>"' + esc(q.text) + '"</p><footer>' + esc(q.by) + "</footer></blockquote></li>"; }).join("");
+      var w6 = work("06");
+      out["about-photo"] = '<button type="button" class="ph-btn" data-open="06:0" aria-label="Открыть фото: ' + esc(w6.title) + '">' + img(w6.photos[0], "(min-width: 1024px) 40vw, calc(100vw - 32px)", w6.alt) + '</button><figcaption><span class="no">№06</span> ' + esc(w6.title) + "</figcaption>";
+
+      out["reviews-score"] = STAR + STAR + STAR + STAR + STAR + "<strong>" + C.rating.value + "</strong> на основе " + C.rating.count + " отзывов во ВКонтакте";
+      out["review-list"] = C.reviews.map(reviewHtml).join("");
+      out["org-list"] = orgsHtml();
+
+      // контакты: один номер и два действия, почта, адрес
+      var mx = C.contacts.max;
+      out["channels"] =
+        '<li><a class="ch" href="' + C.contacts.vk.write + '" target="_blank" rel="noopener" data-ch="vk"><span class="ch-k">ВКонтакте</span><span class="ch-v">Сообщения сообщества</span>' + ARROW + "</a></li>" +
+        '<li class="ch ch-phone"><span class="ch-k">Телефон и MAX</span><span class="ch-v">' + esc(C.contacts.phoneDisplay) + '</span><span class="ch-acts">' +
+          '<a class="btn btn-main" href="' + C.contacts.phoneHref + '" data-ch="tel">Позвонить</a>' +
+          (mx.url ? '<a class="btn btn-dark" href="' + mx.url + '" target="_blank" rel="noopener" data-ch="max">Написать в MAX</a>' : '<button type="button" class="btn btn-dark" data-ch="max">Написать в MAX</button>') +
+        "</span></li>" +
+        '<li><a class="ch" href="mailto:' + esc(C.contacts.email) + '" data-ch="mail"><span class="ch-k">Почта</span><span class="ch-v">' + esc(C.contacts.email) + "</span>" + ARROW + "</a></li>" +
+        '<li class="ch ch-addr"><span class="ch-k">Адрес</span><span class="ch-v">' + esc(C.contacts.address) + '</span><span class="ch-sub">' + esc(C.contacts.meet) + ": договоритесь о времени по телефону или в сообщениях.</span></li>";
+      out["foot-geo"] = esc(C.geography.main + ", " + C.geography.also.join(", "));
+      out["foot-legal"] = esc(C.legal.ip + " · ИНН " + C.legal.inn + " · ОГРНИП " + C.legal.ogrnip + " · " + C.contacts.address);
+
+      var gl = [
+        "<li><strong>Три варианта одного проекта</strong> под разный бюджет: цены рядом, выбираете вы.</li>",
+        "<li><strong>Проект по вашим размерам</strong> и пожеланиям. Нет размеров - договоримся о замере.</li>",
+        "<li><strong>Изготовление в своём цехе</strong> в Липецке и установка нашей командой.</li>"
+      ];
+      if (w) gl.push("<li><strong>Гарантия " + esc(w) + "</strong> на мебель.</li>");
+      if (p) gl.push('<li><strong>Рассрочка</strong>: ' + esc(p) + '. <a href="#rassrochka">Условия</a></li>');
+      out["gets"] = '<p class="gets-title">Что вы получите</p><ul>' + gl.join("") + '</ul><p class="gets-note">Заявка уйдёт, только когда вы сами отправите сообщение в ВК или MAX. Сайт ваши контакты не собирает.</p>';
+      return out;
+    }
+    /* Работы в исходном порядке; при сборке - все (без JavaScript видны все), в браузере - первые FIRST до «Показать ещё» */
+    function worksHtml(list) { return list.map(workHtml).join(""); }
+
+    return {
+      esc: esc, plural: plural, ruDate: ruDate, typo: typo, hash: hash, cv: cv, yes: yes, int: int, price: price,
+      warranty: warranty, payOwn: payOwn, payBank: payBank, payShort: payShort, P: P, img: img,
+      VK: VK, WORKS: WORKS, work: work, type: type, photoById: photoById, workHtml: workHtml, worksHtml: worksHtml, FIRST: FIRST,
+      sections: sections, ICON: ICON, ARROW: ARROW, OUT: OUT, CHECK: CHECK, STAR: STAR
+    };
+  }
+  root.OVK_RENDER = make;
+})(typeof window !== "undefined" ? window : this);
+
+/* OVK Group 48 - сайт. Логика здесь, разметка содержательных блоков - в render.js (общая со сборкой), постоянные данные в config.js. То, что владелец меняет сам, -
+   в data/content.js (из Google Таблицы) и data/works-vk.js (посты ВК с хэштегом). Оба файла пишет сервер
+   по расписанию; если их нет или они битые, сайт берёт значения по умолчанию. Внешних запросов нет. */
+(function () {
+  "use strict";
+  var C = window.OVK_CONFIG;
+  var D = window.OVK_DEMO || null; // заметки и вопросы владельцам: только в демо-сборках (demo.js)
+  var B = window.OVK_BUILD || { flavor: "demo", paths: { img: "img/w/", vk: "img/vk/" }, defaults: {} };
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- Данные и разметка блоков: общий код со сборкой (render.js) ---------- */
+  var RAW = window.OVK_CONTENT;
+  // works-vk.js не загрузился или битый - берём снимок сборки (B.vk), чтобы не убрать уже показанные работы из ВК
+  var VKD = window.OVK_VK && Array.isArray(window.OVK_VK.items) ? window.OVK_VK : { items: B.vk || [] };
+  var R = window.OVK_RENDER(C, B, RAW, VKD);
+  var esc = R.esc, plural = R.plural, ruDate = R.ruDate, cv = R.cv, yes = R.yes, price = R.price, warranty = R.warranty, payShort = R.payShort;
+  var P = R.P, img = R.img, VK = R.VK, WORKS = R.WORKS, work = R.work, type = R.type, photoById = R.photoById;
+  var ICON = R.ICON, ARROW = R.ARROW, CHECK = R.CHECK;
+  /* Блок из статичной разметки сборки остаётся как есть, если разметка из актуальных данных совпала (data-h);
+     иначе заменяется. Так нет мерцания и повторной загрузки фото, а новые данные таблицы и ВК видны сразу. */
+  function put(el, html) {
+    if (!el) return;
+    var h = R.hash(html);
+    if (el.getAttribute("data-h") === h) return;
+    el.innerHTML = html; el.setAttribute("data-h", h);
+  }
+  function parseDate(s) {
+    var m = String(s || "").trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/); if (!m) return null;
+    var d = new Date(+m[3], +m[2] - 1, +m[1]);
+    return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1 ? d : null;
+  }
+  function activePromos() {
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    return [1, 2].map(function (i) {
+      var t = cv("акция" + i + ".заголовок"), d = parseDate(cv("акция" + i + ".действует_до"));
+      return t && d && d >= today ? { title: t, text: cv("акция" + i + ".текст"), until: d } : null;
+    }).filter(Boolean);
+  }
+
   /* Рендеры вариантов расчёта (v3): заменяют только картинку кнопки; при ошибке загрузки остаётся чертёж */
   var RENDER = { straight: "kitchen_pryamaya", corner: "kitchen_uglovaya", u: "kitchen_p", island: "kitchen_ostrov", niche: "shkaf_nisha", free: "shkaf_otdelno", room: "shkaf_garderobnaya" };
   function variantPic(id) {
     if (!RENDER[id]) return ICON[id];
     return '<span class="vr">' + ICON[id] + '<img src="' + B.paths.img + RENDER[id] + '-480.webp" width="480" height="360" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add(&quot;vr-off&quot;);this.remove()"></span>';
   }
-  var ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
-  var OUT = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M9 6h9v9M18 6 6 18"/></svg>';
-  var CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   var MARK = '<span class="vr-mark" aria-hidden="true">' + CHECK + "</span>";
-  var STAR = '<svg viewBox="0 0 24 24" aria-hidden="true" class="star"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.2 6-5.5-3-5.5 3 1.2-6-4.5-4.2 6.1-.8z"/></svg>';
-  var PRIVACY = '<p class="privacy">Сайт не собирает и не хранит ваши контакты: сообщение уйдёт, когда вы сами нажмёте «Отправить» в чате. <a href="politika.html">Политика обработки персональных данных</a></p>';
+  var PRIVACY = '<p class="privacy">Сайт не собирает и не хранит ваши контакты: сообщение уйдёт, когда вы сами нажмёте "Отправить" в чате. <a href="politika.html">Политика обработки персональных данных</a></p>';
 
   /* ---------- Состояние расчёта (сохраняется в браузере) ---------- */
   var KEY = "ovk-calc-v1";
@@ -183,18 +368,6 @@
   }
   function autoSize(ta) { ta.style.height = "auto"; ta.style.height = Math.max(ta.scrollHeight + 2, 160) + "px"; }
 
-  /* Справа от расчёта на ПК: что человек получит (заполняет пустую колонку на первых шагах) */
-  function renderGets() {
-    var li = [
-      "<li><strong>Три варианта одного проекта</strong> под разный бюджет: цены рядом, выбираете вы.</li>",
-      "<li><strong>Проект по вашим размерам</strong> и пожеланиям. Нет размеров — договоримся о замере.</li>",
-      "<li><strong>Изготовление в своём цехе</strong> в Липецке и установка нашей командой.</li>"
-    ];
-    var w = warranty(); if (w) li.push("<li><strong>Гарантия " + esc(w) + "</strong> на мебель.</li>");
-    var p = payShort(); if (p) li.push('<li><strong>Рассрочка</strong>: ' + esc(p) + '. <a href="#rassrochka">Условия</a></li>');
-    $("#gets").innerHTML = '<p class="gets-title">Что вы получите</p><ul>' + li.join("") + '</ul><p class="gets-note">Заявка уйдёт, только когда вы сами отправите сообщение в ВК или MAX. Сайт ваши контакты не собирает.</p>';
-  }
-
   /* ---------- Шаги ---------- */
   var STEPS = ["Мебель", "Параметры", "Стиль и город", "Сообщение"];
   function renderSteps() {
@@ -240,7 +413,7 @@
       h += '<fieldset><legend>Примерные размеры <span class="opt">необязательно</span></legend><div class="num-grid">' + t.dims.map(function (lab, i) { return field("d" + i, lab, st.dims[i]); }).join("") + "</div></fieldset>";
     }
     h += '<label class="check"><input type="checkbox" id="measure"' + (st.measure ? " checked" : "") + '><span>Нужен замер</span></label>';
-    h += '<div class="panel-actions"><button type="button" class="btn btn-main" data-go="3">Дальше: стиль ' + ARROW + '</button><button type="button" class="btn btn-ghost" data-shortcut>Размеров нет — нужен замер, сразу к сообщению</button></div>';
+    h += '<div class="panel-actions"><button type="button" class="btn btn-main" data-go="3">Дальше: стиль ' + ARROW + '</button><button type="button" class="btn btn-ghost" data-shortcut>Размеров нет: нужен замер, сразу к сообщению</button></div>';
     return h;
   }
   /* поля размеров зависят от формы кухни: при смене формы обновляется только этот блок, кнопки с рендерами остаются на месте */
@@ -268,7 +441,7 @@
   }
   function panel4() {
     var mx = C.contacts.max;
-    return '<h3 class="ph3">Сообщение готово</h3><p class="p4">Отправьте его нам в удобный мессенджер или позвоните. Заявка уйдёт, когда вы сами нажмёте «Отправить» в чате.</p>' +
+    return '<h3 class="ph3">Сообщение готово</h3><p class="p4">Отправьте его нам в удобный мессенджер или позвоните. Заявка уйдёт, когда вы сами нажмёте "Отправить" в чате.</p>' +
       '<div class="send">' +
       '<button type="button" class="btn btn-main" data-send="vk">Скопировать и открыть ВКонтакте</button>' +
       '<button type="button" class="btn btn-dark" data-send="max">' + (mx.url ? "Скопировать и открыть MAX" : "Скопировать для MAX") + "</button>" +
@@ -296,7 +469,7 @@
     var b = $("#ref-banner"), w = st.ref && work(st.ref);
     if (!w) { b.hidden = true; b.innerHTML = ""; return; }
     b.hidden = false;
-    b.innerHTML = img(w.photos[0], "64px", "") + "<p><span>Образец</span>" + (w.vk ? "Работа из ВКонтакте «" + esc(w.title) + "»" : "Работа №" + w.no + " «" + esc(w.title) + "»") + '</p><button type="button" class="x" data-unref aria-label="Убрать образец из сообщения"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+    b.innerHTML = img(w.photos[0], "64px", "") + "<p><span>Образец</span>" + (w.vk ? "Работа из ВКонтакте \"" + esc(w.title) + "\"" : "Работа №" + w.no + " \"" + esc(w.title) + "\"") + '</p><button type="button" class="x" data-unref aria-label="Убрать образец из сообщения"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
     $("[data-unref]", b).onclick = function () { st.ref = null; save(); renderRef(); renderPreview(); syncLikes(); };
   }
 
@@ -353,10 +526,10 @@
       var copied = ok ? "Текст скопирован." : "Не получилось скопировать автоматически: выделите текст сообщения и скопируйте вручную.";
       if (kind === "vk") {
         window.open(C.contacts.vk.write, "_blank", "noopener");
-        status(copied + " В диалоге с OVK Group 48 во ВКонтакте вставьте его и нажмите «Отправить».");
+        status(copied + " В диалоге с OVK Group 48 во ВКонтакте вставьте его и нажмите \"Отправить\".");
       } else if (kind === "max") {
         if (C.contacts.max.url) window.open(C.contacts.max.url, "_blank", "noopener");
-        status(copied + (C.contacts.max.url ? " В чате MAX вставьте его и нажмите «Отправить»." : " Откройте MAX, найдите номер " + esc(C.contacts.max.phone) + " и вставьте текст в чат."));
+        status(copied + (C.contacts.max.url ? " В чате MAX вставьте его и нажмите \"Отправить\"." : " Откройте MAX, найдите номер " + esc(C.contacts.max.phone) + " и вставьте текст в чат."));
       } else {
         status(copied + " Вставьте его в любой чат с нами.");
       }
@@ -379,12 +552,9 @@
       return '<div class="promo"><p class="promo-t"><span class="promo-k">Акция</span>' + esc(p.title) + "</p>" + (p.text ? '<p class="promo-x">' + esc(p.text) + "</p>" : "") +
         '<p class="promo-d">До ' + ruDate(p.until) + " включительно</p></div>";
     }).join("");
-    var f = ["<li>Свой цех в Липецке с " + C.brand.since + " года</li>"], w = warranty(), p = payShort();
-    if (w) f.push("<li>Гарантия " + esc(w) + "</li>");
-    if (p) f.push('<li><a href="#rassrochka">Рассрочка: ' + esc(p) + "</a></li>");
-    $("#hero-facts").innerHTML = f.join("");
+    var w = warranty(), p = payShort();
     if (!p) $$('[data-nav] a[href="#rassrochka"]').forEach(function (a) { a.remove(); });
-    // гарантия в инфо-строке шапки и в меню — из таблицы; пусто — не упоминается
+    // гарантия в инфо-строке шапки и в меню - из таблицы. Пусто - не упоминается
     var hw = $("#head-warranty"), mw = $("#menu-warranty");
     if (w) { hw.textContent = "Гарантия " + w; mw.textContent = " Гарантия " + w + "."; } else { hw.remove(); mw.remove(); }
   }
@@ -395,12 +565,11 @@
     $("#hero-types").innerHTML = C.types.map(function (t) {
       return '<li><button type="button" class="chip chip-type" data-quick="' + t.id + '">' + ICON[t.icon] + esc(t.label) + "</button></li>";
     }).join("");
-    $("#hero-rating").innerHTML = STAR + "<strong>" + C.rating.value + "</strong> — " + C.rating.count + ' отзывов во ВКонтакте · <a href="#otzyvy">читать</a>';
     $$("[data-quick]").forEach(function (b) { b.onclick = function () { setType(b.dataset.quick); go(2); scrollToSteps(); }; });
   }
 
   /* ---------- Работы ---------- */
-  var cat = "all", showAll = false, FIRST = 5;
+  var cat = "all", showAll = false;
   function renderFilters() {
     $("#filters").innerHTML = C.categories.map(function (c) {
       var n = c.id === "all" ? WORKS.length : WORKS.filter(function (w) { return w.cat === c.id; }).length;
@@ -408,34 +577,28 @@
     }).join("");
     $$("[data-cat]").forEach(function (b) { b.onclick = function () { cat = b.dataset.cat; showAll = false; renderFilters(); renderWorks(); }; });
   }
-  function workInfo(w) {
-    var t = type(w.type);
-    if (w.vk) {
-      return '<div class="work-info"><p class="work-meta"><span class="no">ВК</span>' + (w.date ? "Новая работа · " + ruDate(w.date) : "Новая работа") + " · " + w.photos.length + " фото</p>" +
-        '<h3 id="wt-' + w.no + '">' + esc(w.title) + "</h3>" + (w.text ? '<div class="work-text">' + w.text.split(/\n+/).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("") + "</div>" : "") +
-        '<a class="work-post" href="' + C.contacts.vk.post + w.id + '" target="_blank" rel="noopener">Пост во ВКонтакте ' + OUT + "</a>" +
-        '<button type="button" class="btn btn-like" data-like="' + w.no + '">Хочу похожую</button></div>';
-    }
-    return '<div class="work-info"><p class="work-meta"><span class="no">№' + w.no + "</span>" + esc(t.label) + " · " + w.photos.length + " фото</p>" +
-      '<h3 id="wt-' + w.no + '">' + esc(w.title) + '</h3><ul class="notes">' + w.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>" +
-      '<button type="button" class="btn btn-like" data-like="' + w.no + '">Хочу похожую</button></div>';
-  }
+  /* Первый вызов сверяет карточки со статичной разметкой сборки (по id и хэшу data-h): совпавшие остаются теми же узлами,
+     устаревшие и лишние удаляются, новые создаются, порядок - как в данных. Дальше (фильтры, "Показать ещё") - как раньше. */
+  var hydrated = false;
   function renderWorks() {
     var list = WORKS.filter(function (w) { return cat === "all" || w.cat === cat; });
-    var visible = cat === "all" && !showAll ? list.slice(0, FIRST) : list;
-    $("#work-list").innerHTML = visible.map(function (w) {
-      return '<article class="work" id="work-' + w.no + '" aria-labelledby="wt-' + w.no + '">' +
-        '<div class="strip-wrap"><div class="work-strip" role="list" aria-label="Фото: ' + esc(w.title) + '">' + w.photos.map(function (p, i) {
-          var q = P(p), wide = q.w > q.h;
-          return '<figure role="listitem" class="wp' + (wide ? " wide" : "") + '" style="--ar:' + q.w + "/" + q.h + '"><button type="button" class="ph-btn" data-open="' + w.no + ":" + i + '" aria-label="Открыть фото ' + (i + 1) + " из " + w.photos.length + '">' +
-            img(p, "(min-width: 1024px) 34vw, 82vw", i === 0 ? w.alt : "") + "</button></figure>";
-        }).join("") +
-        /* хвост ленты на ПК: заполняет пустое место, если фото меньше ширины ряда */
-        '<div class="strip-end" role="listitem"><p class="se-t">Нравится эта работа?</p><p class="se-p">Добавим её в сообщение для расчёта — мы сразу поймём, какую мебель вы хотите.</p><button type="button" class="btn btn-like" data-like="' + w.no + '" tabindex="-1">Хочу похожую</button></div>' +
-        "</div>" +
-        (w.photos.length > 1 ? '<button type="button" class="strip-nav prev" aria-label="Предыдущие фото" disabled><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button type="button" class="strip-nav next" aria-label="Следующие фото">' + ARROW + "</button>" : "") + "</div>" +
-        workInfo(w) + "</article>";
-    }).join("");
+    var visible = cat === "all" && !showAll ? list.slice(0, R.FIRST) : list;
+    var box = $("#work-list");
+    if (!hydrated) {
+      hydrated = true;
+      var keep = {};
+      $$(".work", box).forEach(function (el) { keep[el.id] = el; });
+      var nodes = visible.map(function (w) {
+        var html = R.workHtml(w), h = (html.match(/ data-h="([^"]+)"/) || [])[1], el = keep["work-" + w.no];
+        if (el && el.getAttribute("data-h") === h) { delete keep["work-" + w.no]; return el; }
+        var t = document.createElement("template"); t.innerHTML = html; return t.content.firstChild;
+      });
+      Object.keys(keep).forEach(function (k) { box.removeChild(keep[k]); });
+      nodes.forEach(function (n, i) { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
+      box.setAttribute("data-live", "");
+    } else {
+      box.innerHTML = visible.map(R.workHtml).join("");
+    }
     var more = $("#more-works"), rest = list.length - visible.length;
     more.hidden = rest <= 0;
     if (rest > 0) more.textContent = "Показать ещё " + rest + " " + plural(rest, "работу", "работы", "работ");
@@ -444,7 +607,8 @@
   function bindStrips() {
     $$(".strip-wrap").forEach(function (wr) {
       var sc = $(".work-strip", wr), p = $(".prev", wr), n = $(".next", wr);
-      if (!p) return;
+      if (!p || sc._ovk) return;
+      sc._ovk = 1;
       var upd = function () { p.disabled = sc.scrollLeft < 8; n.disabled = sc.scrollLeft + sc.clientWidth > sc.scrollWidth - 8; };
       p.onclick = function () { sc.scrollBy({ left: -sc.clientWidth * 0.8, behavior: reduced ? "auto" : "smooth" }); };
       n.onclick = function () { sc.scrollBy({ left: sc.clientWidth * 0.8, behavior: reduced ? "auto" : "smooth" }); };
@@ -453,7 +617,7 @@
   }
   $("#more-works").onclick = function () {
     showAll = true; var y = window.scrollY; renderWorks(); window.scrollTo(0, y);
-    var n = $(".work:nth-child(" + (FIRST + 1) + ")"); if (n) { var h = $("h3", n); h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+    var n = $(".work:nth-child(" + (R.FIRST + 1) + ")"); if (n) { var h = $("h3", n); h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
   };
 
   function bindLikes() {
@@ -477,17 +641,7 @@
   /* ---------- Мебель для организаций ---------- */
   function renderOrgs() {
     var list = C.commercial && C.commercial.clients || [];
-    if (!list.length) { $("#organizacii").hidden = true; return; }
-    $("#org-list").innerHTML = list.map(function (o, k) {
-      var links = o.posts.map(function (id, i) {
-        return '<a href="' + C.contacts.vk.post + id + '" target="_blank" rel="noopener" aria-label="' + esc(o.name) + ": пост " + (i + 1) + ' во ВКонтакте">' + (o.posts.length > 1 ? "Пост " + (i + 1) : "Пост во ВКонтакте") + " " + OUT + "</a>";
-      }).join("");
-      var ph = (o.photos || []).length ? '<div class="org-photos">' + o.photos.map(function (p, i) {
-        return '<button type="button" class="ph-btn" data-open="org' + k + ":" + i + '" aria-label="Открыть фото ' + (i + 1) + '">' + img(p, "(min-width: 1024px) 14vw, 40vw", i === 0 && o.caption ? o.caption : "") + "</button>";
-      }).join("") + "</div>" : "";
-      return '<li class="org">' + ph + '<h3>' + esc(o.name) + (o.place ? '<span class="org-place">' + esc(o.place) + "</span>" : "") + "</h3>" +
-        (o.caption ? '<p class="org-cap">' + esc(o.caption) + "</p>" : "") + '<p class="org-links">' + links + "</p></li>";
-    }).join("");
+    if (!list.length) $("#organizacii").hidden = true;
   }
 
   /* ---------- Просмотр фото ---------- */
@@ -522,80 +676,19 @@
   lb.addEventListener("touchstart", function (e) { tx = e.touches[0].clientX; }, { passive: true });
   lb.addEventListener("touchend", function (e) { if (tx === null) return; var dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) (dx < 0 ? $("#lb-next") : $("#lb-prev")).click(); tx = null; });
 
-  /* ---------- Отзывы: абзацы и главное жирным, текст не меняется ---------- */
-  function reviewHtml(r) {
-    var parts = [r.text];
-    (r.breaks || []).forEach(function (b) {
-      var last = parts.pop(), i = last.indexOf(b);
-      if (i > 0) { parts.push(last.slice(0, i).replace(/\s+$/, "")); parts.push(last.slice(i)); } else parts.push(last);
-    });
-    var keyDone = false;
-    var ps = parts.map(function (p) {
-      var i = r.key && !keyDone ? p.indexOf(r.key) : -1;
-      if (i < 0) return "<p>" + esc(p) + "</p>";
-      keyDone = true;
-      return "<p>" + esc(p.slice(0, i)) + "<strong>" + esc(r.key) + "</strong>" + esc(p.slice(i + r.key.length)) + "</p>";
-    });
-    return '<blockquote class="rv"><div class="rv-text">' + ps.join("") + "</div>" +
-      (r.addon ? '<p class="rv-add"><span>Дополнение, ' + esc(r.addon.date) + ":</span> " + esc(r.addon.text) + "</p>" : "") +
-      "<footer><strong>" + esc(r.by) + "</strong><span>" + esc(r.date) + "</span>" + (r.order ? '<span class="rv-order">Заказ: ' + esc(r.order) + "</span>" : "") + "</footer></blockquote>";
-  }
-
-  /* ---------- Остальные секции ---------- */
-  function renderRest() {
-    $("#tier-plan").innerHTML = ICON.corner;
-    var w = warranty();
-    $("#process-list").innerHTML = C.process.map(function (p, i) {
-      return '<li><span class="pn" aria-hidden="true">' + (i + 1) + "</span><h3>" + esc(p.title) + "</h3><p>" + esc(p.text) + (p.warranty && w ? " <strong>Гарантия " + esc(w) + ".</strong>" : "") + "</p>" +
-        (p.quote ? '<blockquote><p>«' + esc(p.quote.text) + '»</p><footer>' + esc(p.quote.by) + ", отзыв во ВКонтакте</footer></blockquote>" : "") + "</li>";
-    }).join("");
-
-    // рассрочка: своя и через банки — раздельно; «0%» и срок только если владелец указал их в таблице
-    var cards = [];
-    if (payOwn()) {
-      var tags = [], m = int("рассрочка.своя.срок_до_месяцев", 1, 60);
-      if (yes("рассрочка.своя.без_переплаты")) tags.push("0%, без переплаты");
-      if (m) tags.push("до " + m + " " + plural(m, "месяца", "месяцев", "месяцев"));
-      cards.push('<div class="pay-card"><h4>Своя рассрочка</h4>' + (tags.length ? '<p class="pay-tags">' + tags.map(function (t) { return "<span>" + esc(t) + "</span>"; }).join("") + "</p>" : "") +
-        "<p>" + esc(cv("рассрочка.своя.условия")) + "</p></div>");
-    }
-    if (payBank()) {
-      cards.push('<div class="pay-card"><h4>Через банк</h4><p class="pay-banks">' + esc(cv("рассрочка.банки.список")) + "</p><p>" + esc(cv("рассрочка.банки.условия")) + "</p></div>");
-    }
-    $("#rassrochka").hidden = !cards.length;
-    $("#pay-cards").innerHTML = cards.join("");
-
-    $("#about-facts").innerHTML =
-      "<div><dt>Цех и встречи</dt><dd>" + esc(C.contacts.address) + ". " + esc(C.contacts.meet) + ".</dd></div>" +
-      (w ? "<div><dt>Гарантия</dt><dd>" + esc(w) + "</dd></div>" : "") +
-      "<div><dt>Где работаем</dt><dd>" + esc(C.geography.main) + ", а также " + C.geography.also.slice(0, -1).map(esc).join(", ") + " и " + esc(C.geography.also.slice(-1)[0]) + ".</dd></div>";
-    $("#about-quotes").innerHTML = C.aboutQuotes.map(function (q) { return "<li><blockquote><p>«" + esc(q.text) + "»</p><footer>" + esc(q.by) + "</footer></blockquote></li>"; }).join("");
-    var w6 = work("06");
-    $("#about-photo").innerHTML = '<button type="button" class="ph-btn" data-open="06:0" aria-label="Открыть фото: ' + esc(w6.title) + '">' + img(w6.photos[0], "(min-width: 1024px) 40vw, calc(100vw - 32px)", w6.alt) + '</button><figcaption><span class="no">№06</span> ' + esc(w6.title) + "</figcaption>";
-
-    $("#reviews-score").innerHTML = STAR + STAR + STAR + STAR + STAR + "<strong>" + C.rating.value + "</strong> на основе " + C.rating.count + " отзывов во ВКонтакте";
-    $("#review-list").innerHTML = C.reviews.map(reviewHtml).join("");
-    $("#reviews-all").href = C.contacts.vk.reviews;
-    $("#reviews-all").innerHTML = "Все отзывы во ВКонтакте " + ARROW;
-
-    // контакты: один номер и два действия
-    var mx = C.contacts.max;
-    $("#channels").innerHTML =
-      '<li><a class="ch" href="' + C.contacts.vk.write + '" target="_blank" rel="noopener" data-ch="vk"><span class="ch-k">ВКонтакте</span><span class="ch-v">Сообщения сообщества</span>' + ARROW + "</a></li>" +
-      '<li class="ch ch-phone"><span class="ch-k">Телефон и MAX</span><span class="ch-v">' + esc(C.contacts.phoneDisplay) + '</span><span class="ch-acts">' +
-        '<a class="btn btn-main" href="' + C.contacts.phoneHref + '" data-ch="tel">Позвонить</a>' +
-        (mx.url ? '<a class="btn btn-dark" href="' + mx.url + '" target="_blank" rel="noopener" data-ch="max">Написать в MAX</a>' : '<button type="button" class="btn btn-dark" data-ch="max">Написать в MAX</button>') +
-      "</span></li>" +
-      '<li class="ch ch-addr"><span class="ch-k">Адрес</span><span class="ch-v">' + esc(C.contacts.address) + '</span><span class="ch-sub">' + esc(C.contacts.meet) + ": договоритесь о времени по телефону или в сообщениях.</span></li>";
+  /* ---------- Содержательные блоки: разметка из render.js (та же, что в статичном HTML сборки) ---------- */
+  function renderBlocks() {
+    var SEC = R.sections();
+    Object.keys(SEC).forEach(function (id) { put(document.getElementById(id), SEC[id]); });
+    $("#rassrochka").hidden = !SEC["pay-cards"];
     var mb = $('button[data-ch="max"]');
     if (mb) mb.onclick = function () {
       copy(C.contacts.phoneHref.replace(/^tel:/, "")).then(function (ok) {
         status((ok ? "Номер " + esc(C.contacts.max.phone) + " скопирован." : "Номер: " + esc(C.contacts.max.phone) + ".") + " Откройте MAX, вставьте номер в поиск и напишите нам.", $("#ch-status"));
       });
     };
-    $("#foot-geo").textContent = C.geography.main + ", " + C.geography.also.join(", ");
-    $("#foot-legal").textContent = C.legal.ip + " · ИНН " + C.legal.inn + " · ОГРНИП " + C.legal.ogrnip + " · " + C.contacts.address;
-    if (B.flavor !== "prod") { var fd = $("#foot-demo"); fd.hidden = false; fd.textContent = C.demo.label; }
+    var fd = $("#foot-demo");
+    if (B.flavor !== "prod" && D && fd) { fd.hidden = false; if (fd.textContent !== D.label) fd.textContent = D.label; }
     bindOpen(); bindLikes();
   }
 
@@ -630,23 +723,23 @@
 
   /* ---------- Режим владельца (только демо) ---------- */
   function owner() {
-    if (B.flavor === "prod") return;
+    if (B.flavor === "prod" || !D) return;
     var q = new URLSearchParams(location.search);
     if (!q.has("owner") && location.hash !== "#owner") return;
     document.body.classList.add("is-owner");
     var bar = document.createElement("div");
     bar.className = "owner-bar";
-    bar.innerHTML = '<div class="wrap"><p><strong>Режим владельца.</strong> Заметки объясняют, зачем каждое решение. Покупатели их не видят.</p><a href="#voprosy">Вопросы к вам (' + C.owner.questions.length + ")</a></div>";
+    bar.innerHTML = '<div class="wrap"><p><strong>Режим владельца.</strong> Заметки объясняют, зачем каждое решение. Покупатели их не видят.</p><a href="#voprosy">Вопросы к вам (' + D.questions.length + ")</a></div>";
     document.body.insertBefore(bar, document.body.firstChild);
     $$("[data-owner]").forEach(function (sec) {
-      var n = C.owner.notes[sec.dataset.owner]; if (!n) return;
+      var n = D.notes[sec.dataset.owner]; if (!n) return;
       var a = document.createElement("aside"); a.className = "owner-note";
       a.innerHTML = "<p><strong>Зачем так.</strong> " + esc(n) + "</p>";
       if (sec.classList.contains("tiers")) sec.appendChild(a); else sec.insertBefore(a, sec.firstChild);
     });
     var qs = document.createElement("section"); qs.className = "owner-q"; qs.id = "voprosy";
     qs.innerHTML = '<div class="wrap"><h2>Вопросы владельцам</h2><p>Без ответов на них сайт ничего не придумывает: неизвестное не показывается.</p><ol>' +
-      C.owner.questions.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol></div>";
+      D.questions.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol></div>";
     $("main").appendChild(qs);
     if (location.hash === "#voprosy") qs.scrollIntoView();
   }
@@ -831,6 +924,8 @@
   $("#step-panels").addEventListener("click", function (e) { var b = e.target.closest("[data-go]"); if (b) { go(+b.dataset.go, true); if (window.innerWidth < 1024) scrollToSteps(); } });
 
   if (st.step > 1 && !st.type) st.step = 1;
-  applyContent(); renderHero(); renderRest(); renderOrgs(); renderFilters(); renderWorks(); renderGets(); renderPanel(); dock(); header(); flat(); statusPanel(); owner();
+  // если скрипт упал на старте, снимаем класс js: тогда видно всё статичное содержимое, включая работы после пятой
+  try { renderBlocks(); applyContent(); renderHero(); renderOrgs(); renderFilters(); renderWorks(); renderPanel(); dock(); header(); flat(); statusPanel(); owner(); }
+  catch (e) { document.documentElement.classList.remove("js"); throw e; }
   document.documentElement.classList.add("js-ready");
 })();

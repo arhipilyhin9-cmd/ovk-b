@@ -734,3 +734,12 @@ a.ch:hover .ch-v { text-decoration: underline; text-decoration-color: var(--acc)
 @media (min-width: 1024px) { .owner-q ol { columns: 2; display: block; column-gap: 56px; max-width: none; } .owner-q li { break-inside: avoid; margin-bottom: 12px; } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+/* ===== v3.2: содержимое в HTML без JavaScript ===== */
+/* С JavaScript (класс js ставится в head до отрисовки) работы после пятой скрыты до первого запуска скрипта:
+   их фото не грузятся раньше "Показать ещё". Число 5 = FIRST в render.js, сборка сверяет. */
+.js .work-list:not([data-live]) > .work:nth-child(n+6) { display: none; }
+/* Без JavaScript: всё содержимое видно, кнопки, которым нужен скрипт, спрятаны; в расчёте - подсказка написать или позвонить */
+html:not(.js) .btn-like, html:not(.js) .like-link, html:not(.js) .strip-nav, html:not(.js) .strip-end,
+html:not(.js) .hero-types, html:not(.js) .preview, html:not(.js) .steps { display: none; }
+.calc-noscript { padding: 16px 18px; border: 1px solid var(--edge-night); border-radius: var(--r); line-height: 1.5; }
