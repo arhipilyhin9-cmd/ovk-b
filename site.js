@@ -19,13 +19,6 @@
   addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) { mo(false); bur.focus(); } });
   matchMedia("(min-width:1241px)").addEventListener("change", function (e) { if (e.matches && !menu.hidden) mo(false); });
 
-  /* свет включается один раз, когда фото входит в экран */
-  var lit = $$(".tg-p,.gard-p,.vst-p,.liv-p,.w1,.w2,.w3,.mz .ph,.wide .ph,.hall-p,.cost-p");
-  if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
-    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("on"); io.unobserve(e.target); } }); }, { threshold: .22 });
-    lit.forEach(function (x) { if (x.getBoundingClientRect().top > innerHeight * .9) { x.classList.add("lit"); io.observe(x); } });
-  }
-
   /* закрыто / открыто */
   $$("[data-tg]").forEach(function (t) { var b = $$("button", t); b.forEach(function (x, i) { x.addEventListener("click", function () { t.classList.toggle("b", i === 1); b.forEach(function (y, j) { y.setAttribute("aria-pressed", i === j); }); }); }); $(".tg-p", t).addEventListener("click", function () { b[t.classList.contains("b") ? 0 : 1].click(); }); });
 
